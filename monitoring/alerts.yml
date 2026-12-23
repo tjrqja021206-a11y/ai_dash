@@ -1,0 +1,53 @@
+# 경고는 "사용자가 불편을 겪는 상황"에만 울리게 했습니다. 각 규칙은 alerts_test.yml로 시험합니다.
+groups:
+  - name: vision
+    rules:
+      - alert: AI서버_중단
+        expr: up{job="ai"} == 0
+        for: 1m
+        annotations:
+          summary: AI 서버가 응답하지 않습니다.
+          action: docker compose logs fastapi 로 원인을 확인하세요. 대기 중인 작업은 서버가 돌아오면 이어서 처리됩니다.
+
+      - alert: 작업큐_중단
+        expr: vision_queue_up == 0
+        for: 1m
+        annotations:
+          summary: Redis에 연결할 수 없어 새 분석을 받지 못하고 있습니다.
+          action: docker compose ps redis 로 상태를 확인하세요.
+
+      - alert: 작업_밀림
+        expr: vision_oldest_waiting_seconds > 120
+        for: 2m
+        annotations:
+          summary: '가장 오래된 작업이 {{ $value | printf "%.0f" }}초째 기다리고 있습니다.'
+          action: AI 단계별 시간 그래프에서 wait가 길면 AI 서버가 한계입니다. GPU를 쓰거나 AI 서버를 늘리세요.
+
+      - alert: 실패_증가
+        expr: |
+          vision_recent_jobs{status="FAILURE"} / ignoring(status) sum without(status) (vision_recent_jobs) > 0.2
+          and ignoring(status) sum without(status) (vision_recent_jobs) >= 5
+        for: 3m
+        annotations:
+          summary: '최근 15분 동안 끝난 작업의 {{ $value | humanizePercentage }}가 실패했습니다.'
+          action: 관리자 화면에서 실패한 작업의 오류 메시지를 확인하세요.
+
+      - alert: 입력품질_저하
+        # 정답이 없는 실제 서비스에서는 정확도를 잴 수 없어, 관절이 잘 보이는지로 대신 판단
+        expr: |
+          histogram_quantile(0.5, sum by (le) (rate(ai_keypoint_confidence_bucket[30m]))) < 0.6
+          and sum(increase(ai_keypoint_confidence_count[30m])) >= 10
+        for: 5m
+        annotations:
+          summary: 최근 영상에서 관절이 잘 보이지 않습니다. 결과를 믿기 어렵습니다.
+          action: 카메라 각도, 밝기, 회전 설정(CAMERA_ROTATION)을 확인하세요.
+
+      - alert: 판단불확실_증가
+        # 학습 때 사람 교차 시험의 불확실 비율은 23%였음. 두 배를 넘으면 학습 때와 다른 영상이 들어온다는 신호
+        expr: |
+          sum(increase(ai_predictions_total{certain="no"}[1h])) / sum(increase(ai_predictions_total[1h])) > 0.5
+          and sum(increase(ai_predictions_total[1h])) >= 20
+        for: 5m
+        annotations:
+          summary: '최근 1시간 예측의 {{ $value | humanizePercentage }}가 판단 불확실입니다.'
+          action: 학습 데이터에 없는 환경이나 동작일 수 있습니다. 영상을 확인하고 재학습을 검토하세요.

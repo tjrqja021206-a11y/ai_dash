@@ -1,0 +1,13 @@
+condition,model,accuracy,diff_vs_rf,diff_low,diff_high
+clean,random_forest,0.8824,0.0,0.0,0.0
+clean,rf_plus_tcn,0.9216,0.0392,0.0,0.0784
+clean,tcn_3seeds,0.8902,0.0078,-0.0353,0.051
+clean,tcn_seed0,0.8667,-0.0157,-0.0627,0.0314
+clean,tcn_seed1,0.8824,0.0,-0.0471,0.0431
+clean,tcn_seed2,0.8863,0.0039,-0.0392,0.0471
+wc15,random_forest,0.8784,0.0,0.0,0.0
+wc15,rf_plus_tcn,0.9078,0.0294,-0.0118,0.0686
+wc15,tcn_3seeds,0.8804,0.002,-0.0412,0.0451
+wc15,tcn_seed0,0.8804,0.002,-0.0412,0.0471
+wc15,tcn_seed1,0.8667,-0.0118,-0.0588,0.0333
+wc15,tcn_seed2,0.8745,-0.0039,-0.051,0.0412

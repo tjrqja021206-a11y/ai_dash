@@ -26,3 +26,6 @@ Thumbs.db
 
 # 51번으로 다시 학습한 모델 (서비스가 쓰는 모델은 ai_service/models/)
 training/artifacts/motion_capture_aug/*.joblib
+training/artifacts/folds/
+# Docker 이미지를 만들 때 생성 (ai_service/scripts/export_openvino.py)
+ai_service/models/*_openvino_model/

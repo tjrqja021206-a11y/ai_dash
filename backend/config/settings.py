@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "drf_spectacular",
     "accounts",
     "analyses",
 ]
@@ -135,6 +136,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+SPECTACULAR_SETTINGS = {
+    "TITLE": "동작 인식 분석 API",
+    "DESCRIPTION": "영상을 접수하면 작업 번호를 바로 돌려주고, 분석은 뒤에서 진행합니다. "
+                   "`status`를 조회하다가 완료되면 결과를 가져오세요.",
+    "VERSION": "1.1.0",
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+    "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {"ActionIdEnum": "analyses.actions.ACTION_CHOICES"},
 }
 
 # ----------------------------------------------------

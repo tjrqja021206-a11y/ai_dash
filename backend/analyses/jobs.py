@@ -88,7 +88,7 @@ def claim(job_id: int, task_id: str = "") -> AnalysisJob | None:
         status=Status.STARTED, stage="영상 준비", started_at=now, heartbeat_at=now,
         attempt=F("attempt") + 1, celery_task_id=task_id,
     )
-    return AnalysisJob.objects.get(pk=job_id) if taken else None
+    return AnalysisJob.objects.filter(pk=job_id).first() if taken else None
 
 
 def owned(job: AnalysisJob):

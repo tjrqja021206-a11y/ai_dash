@@ -110,10 +110,10 @@ class AnalysisJobSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [f for f in fields if f not in ("title", "memo")]
 
-    def get_video_url(self, job):
+    def get_video_url(self, job) -> str | None:
         return self._file_url("video", job) if job.video else None
 
-    def get_overlay_url(self, job):
+    def get_overlay_url(self, job) -> str | None:
         return self._file_url("overlay", job) if job.overlay_video else None
 
     @staticmethod

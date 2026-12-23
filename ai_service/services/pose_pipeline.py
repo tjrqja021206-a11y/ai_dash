@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from services import metrics
+from services.pose_backend import load_pose_model
 from src.motion_capture_features import valid_keypoints
 from src.pose_utils import COCO_KEYPOINT_NAMES
 
@@ -119,12 +121,12 @@ def prefetch_frames(
 
 class PosePipeline:
     def __init__(self, pose_model_path: Path, tracker_path: Path, project: dict):
-        from ultralytics import YOLO  # import가 무거우므로 생성 시점에 로드
-
-        self.model = YOLO(str(pose_model_path))
         self.tracker = str(tracker_path)
         self.project = project
         self.device = self._device(project.get("device", "auto"))
+        self.model, self.engine = load_pose_model(
+            pose_model_path, self.device, int(project.get("image_size", 640))
+        )
         # YOLO Tracker 상태는 모델 객체에 붙으므로 동시에 두 영상을 처리하지 않게 잠급니다.
         self._lock = threading.Lock()
 
@@ -148,51 +150,60 @@ class PosePipeline:
 
     def extract_tracks(self, path: Path, meta: VideoMeta) -> tuple[dict[int, TrackData], int]:
         """Track ID별 관절 시계열과 실제로 읽은 프레임 수를 반환합니다."""
+        with metrics.stage("wait"):  # 앞 영상이 끝날 때까지 기다린 시간
+            self._lock.acquire()
+        try:
+            with metrics.stage("pose"):
+                return self._track_frames(path, meta)
+        finally:
+            self._lock.release()
+
+    def _track_frames(self, path: Path, meta: VideoMeta) -> tuple[dict[int, TrackData], int]:
         min_box_h = float(self.project.get("min_box_height_ratio", 0.0)) * meta.height
         tracks: dict[int, TrackData] = {}
         frames = 0
         conf_threshold = float(self.project.get("person_confidence", 0.25))
         image_size = int(self.project.get("image_size", 640))
         stride = self.frame_stride(meta.fps)
-        with self._lock:
-            first = True
-            for index, frame in prefetch_frames(path, stride):
-                frames += 1
-                if frame is None:
-                    continue  # stride로 건너뛴 프레임
-                # 첫 프레임만 persist=False → 요청마다 Tracker를 새로 만들어
-                # 이전 영상의 Track ID가 섞이지 않고, 이후 프레임은 같은 Tracker를 이어 씁니다.
-                result = self.model.track(
-                    frame,
-                    persist=not first,
-                    tracker=self.tracker,
-                    conf=conf_threshold,
-                    imgsz=image_size,
-                    device=self.device,
-                    verbose=False,
-                )[0]
-                first = False
-                boxes, kps = result.boxes, result.keypoints
-                if boxes is None or kps is None or boxes.id is None:
-                    continue
-                t = index / meta.fps
-                ids = boxes.id.int().cpu().tolist()
-                xyxy = boxes.xyxy.cpu().numpy()
-                xy = kps.xy.cpu().numpy()
-                conf = kps.conf.cpu().numpy() if kps.conf is not None else None
-                for i, track_id in enumerate(ids):
-                    if xyxy[i, 3] - xyxy[i, 1] < min_box_h:
-                        continue  # 너무 작은(멀리 있는) 사람은 무시
-                    points = valid_keypoints(xy[i])
-                    if points is None:
-                        continue  # 어깨·엉덩이가 안 보이면 Feature를 만들 수 없음
-                    track = tracks.setdefault(track_id, TrackData(track_id))
-                    track.frame_indices.append(index)
-                    track.times.append(t)
-                    track.keypoints.append(points)
-                    track.confidences.append(
-                        float(conf[i].mean()) if conf is not None else 0.0
-                    )
+        first = True
+        for index, frame in prefetch_frames(path, stride):
+            frames += 1
+            if frame is None:
+                continue  # stride로 건너뛴 프레임
+            metrics.FRAMES.inc()
+            # 첫 프레임만 persist=False → 요청마다 Tracker를 새로 만들어
+            # 이전 영상의 Track ID가 섞이지 않고, 이후 프레임은 같은 Tracker를 이어 씁니다.
+            result = self.model.track(
+                frame,
+                persist=not first,
+                tracker=self.tracker,
+                conf=conf_threshold,
+                imgsz=image_size,
+                device=self.device,
+                verbose=False,
+            )[0]
+            first = False
+            boxes, kps = result.boxes, result.keypoints
+            if boxes is None or kps is None or boxes.id is None:
+                continue
+            t = index / meta.fps
+            ids = boxes.id.int().cpu().tolist()
+            xyxy = boxes.xyxy.cpu().numpy()
+            xy = kps.xy.cpu().numpy()
+            conf = kps.conf.cpu().numpy() if kps.conf is not None else None
+            for i, track_id in enumerate(ids):
+                if xyxy[i, 3] - xyxy[i, 1] < min_box_h:
+                    continue  # 너무 작은(멀리 있는) 사람은 무시
+                points = valid_keypoints(xy[i])
+                if points is None:
+                    continue  # 어깨·엉덩이가 안 보이면 Feature를 만들 수 없음
+                track = tracks.setdefault(track_id, TrackData(track_id))
+                track.frame_indices.append(index)
+                track.times.append(t)
+                track.keypoints.append(points)
+                track.confidences.append(
+                    float(conf[i].mean()) if conf is not None else 0.0
+                )
         return tracks, frames
 
 
