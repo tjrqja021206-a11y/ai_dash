@@ -12,6 +12,7 @@ random() { head -c 48 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-48; }
 
 sed -e "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=$(random)|" \
     -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(random)|" \
+    -e "s|^GRAFANA_PASSWORD=.*|GRAFANA_PASSWORD=$(random | cut -c1-16)|" \
     .env.example > .env
 chmod 600 .env
 echo ".env를 만들었습니다. 휴대폰 카메라를 쓰려면 ALLOWED_CAMERAS를 채우세요."
