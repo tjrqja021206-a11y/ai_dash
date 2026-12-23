@@ -1,5 +1,7 @@
 # 포즈 기반 동작 인식 (subject10)
 
+[![자동 시험](https://github.com/tjrqja021206-a11y/subject10/actions/workflows/test.yml/badge.svg)](https://github.com/tjrqja021206-a11y/subject10/actions/workflows/test.yml)
+
 > 영상에서 사람의 관절 좌표를 뽑아 **17개 동작**을 구분하는 모델. 처음 보는 사람의 영상에서 정확도 **90.6%**
 
 KH정보교육원 AI 과정의 팀 프로젝트입니다. 여기서 만든 모델을 웹 서비스로 옮긴 것이 [ai_dash](https://github.com/tjrqja021206-a11y/ai_dash)입니다.
@@ -33,10 +35,15 @@ flowchart LR
 | 실시간 인식 | `41` \~ `45` | 저장 영상과 IP Webcam에서 실시간 인식 |
 | 17개 동작 | `46` \~ `49` | 직접 촬영한 영상으로 특징을 바꿔 가며 비교 |
 | 웹캠 대응 | `51`, `52` | 증강 재학습과 신뢰도 보정 |
+| 결과 그림 | `53` | 혼동 행렬 그리기 |
 
 6개 동작 기준 모델의 전체 흐름은 [파이프라인 그림](reports/subject10_pipeline.png)에 있습니다.
 
 ## 결과
+
+![동작별로 맞히고 틀린 영상 수](reports/motion_capture/confusion_matrix.png)
+
+동작마다 영상 15개로 시험했습니다. 대각선이 맞힌 영상이고, 나머지 칸이 틀린 영상입니다. 17개 중 8개 동작은 모두 맞혔습니다.
 
 ### 특징을 바꿔 가며 비교
 
@@ -81,6 +88,15 @@ uv run python scripts/52_fit_confidence_calibration.py
 
 두 스크립트는 `reports/`와 `artifacts/`의 결과 파일을 새로 씁니다. 원본을 두고 싶으면 `48`번에 `--output-dir`과 `--model-dir`로 다른 폴더를 지정하세요.
 
+### 자동 시험
+
+```bash
+uv run pytest
+```
+
+- 특징 계산이 맞는지 확인합니다. 예를 들어 카메라와의 거리가 달라지거나 화면이 좌우로 뒤집혀도 같은 값이 나와야 합니다.
+- 저장된 관절 좌표로 모델을 처음부터 다시 학습해 정확도 90.6%가 나오는지 확인합니다(허용 차이 2%p).
+
 사람이 찍힌 영상과 사진은 올리지 않았습니다. 관절 좌표 CSV가 들어 있어 학습과 평가는 영상 없이 할 수 있습니다. `51`번은 `ai_dash`의 `ai_service` 폴더가 있어야 합니다(`--service-dir`로 지정).
 
 ## 폴더
@@ -92,6 +108,7 @@ subject10/
 ├── configs/     # 동작 목록, 분할, 실행 설정
 ├── data/        # 관절 좌표 CSV, 분할 정보
 ├── artifacts/   # 학습된 모델
+├── tests/       # 자동 시험
 └── reports/     # 평가 결과
 ```
 

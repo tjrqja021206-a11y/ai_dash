@@ -1,0 +1,19 @@
+name: 자동 시험
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  model:
+    name: 특징 계산 · 정확도 재현
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # 포즈 추출은 하지 않으므로 torch와 ultralytics는 설치하지 않습니다.
+      - run: pip install numpy pandas scikit-learn joblib pytest
+      - run: python -m pytest -s tests
