@@ -5,6 +5,10 @@
 #   fastapi  : AI 추론 서버 (개발용으로 8001 공개 → /docs)
 #   redis    : Celery 작업 대기열
 #   postgres : 영구 DB (pgdata 볼륨)
+# 관측 도구까지 띄우기: docker compose --profile monitoring up -d  → http://localhost:3000
+#   exporter   : 대기열·실패·복구 상황을 지표로 변환
+#   prometheus : 지표 수집과 경고 판단
+#   grafana    : 대시보드
 # 컨테이너 간 통신은 localhost가 아니라 서비스 이름(postgres, redis, fastapi)을 사용합니다.
 
 x-backend: &backend
@@ -69,7 +73,7 @@ services:
     environment:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"         # 로그인 기능이 없는 내부 서버라 이 PC에서만 접근
     restart: unless-stopped
 
   redis:
@@ -96,6 +100,46 @@ services:
       retries: 10
     restart: unless-stopped
 
+  exporter:
+    <<: *backend
+    profiles: [monitoring]
+    command: python manage.py run_exporter --port 9101
+    depends_on:
+      django:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.8.1
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_USERS_DEFAULT_LANGUAGE: ko-KR
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   media:
+  promdata:
+  grafanadata:

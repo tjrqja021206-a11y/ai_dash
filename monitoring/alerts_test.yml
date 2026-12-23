@@ -1,0 +1,75 @@
+# promtool test rules monitoring/alerts_test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 10s
+
+tests:
+  - name: AI 서버가 1분 넘게 멈추면 울리고, 잠깐 재시작에는 울리지 않음
+    interval: 10s
+    input_series:
+      - {series: 'up{job="ai"}', values: "1x5 0x3 1x10 0x20"}
+    alert_rule_test:
+      - {eval_time: 80s, alertname: AI서버_중단, exp_alerts: []}
+      - eval_time: 5m
+        alertname: AI서버_중단
+        exp_alerts:
+          - exp_labels: {job: ai}
+            exp_annotations:
+              summary: AI 서버가 응답하지 않습니다.
+              action: docker compose logs fastapi 로 원인을 확인하세요. 대기 중인 작업은 서버가 돌아오면 이어서 처리됩니다.
+
+  - name: 실패가 1건뿐이면 비율이 높아도 울리지 않음
+    interval: 1m
+    input_series:
+      - {series: 'vision_recent_jobs{status="FAILURE"}', values: "1x10"}
+      - {series: 'vision_recent_jobs{status="SUCCESS"}', values: "1x10"}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: 실패_증가, exp_alerts: []}
+
+  - name: 10건 중 4건이 실패하면 울림
+    interval: 1m
+    input_series:
+      - {series: 'vision_recent_jobs{status="FAILURE"}', values: "4x10"}
+      - {series: 'vision_recent_jobs{status="SUCCESS"}', values: "6x10"}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 실패_증가
+        exp_alerts:
+          - exp_annotations:
+              summary: 최근 15분 동안 끝난 작업의 40%가 실패했습니다.
+              action: 관리자 화면에서 실패한 작업의 오류 메시지를 확인하세요.
+
+  - name: 관절이 잘 안 보이는 영상이 이어지면 울림
+    interval: 1m
+    input_series:
+      - {series: 'ai_keypoint_confidence_bucket{le="0.4"}', values: "0+1x40"}
+      - {series: 'ai_keypoint_confidence_bucket{le="0.5"}', values: "0+2x40"}
+      - {series: 'ai_keypoint_confidence_bucket{le="+Inf"}', values: "0+2x40"}
+      - {series: 'ai_keypoint_confidence_count', values: "0+2x40"}
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: 입력품질_저하
+        exp_alerts:
+          - exp_annotations:
+              summary: 최근 영상에서 관절이 잘 보이지 않습니다. 결과를 믿기 어렵습니다.
+              action: 카메라 각도, 밝기, 회전 설정(CAMERA_ROTATION)을 확인하세요.
+
+  - name: 평소 수준(23%)의 불확실에는 울리지 않음
+    interval: 1m
+    input_series:
+      - {series: 'ai_predictions_total{action_id="A003",certain="no"}', values: "0+23x70"}
+      - {series: 'ai_predictions_total{action_id="A003",certain="yes"}', values: "0+77x70"}
+    alert_rule_test:
+      - {eval_time: 70m, alertname: 판단불확실_증가, exp_alerts: []}
+
+  - name: 작업이 오래 밀리면 울림
+    interval: 10s
+    input_series:
+      - {series: 'vision_oldest_waiting_seconds', values: "0+10x40"}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: 작업_밀림, exp_alerts: []}
+      - eval_time: 5m
+        alertname: 작업_밀림
+        exp_alerts:
+          - exp_annotations:
+              summary: 가장 오래된 작업이 300초째 기다리고 있습니다.
+              action: AI 단계별 시간 그래프에서 wait가 길면 AI 서버가 한계입니다. GPU를 쓰거나 AI 서버를 늘리세요.

@@ -26,6 +26,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
+from services import metrics
 from services.action_inference import VideoTooShortError
 from services.overlay import cleanup_old
 from services.pose_pipeline import VideoReadError
@@ -63,11 +64,22 @@ async def _predict(request: Request, file: UploadFile, overlay: bool) -> dict:
             cleanup_old(OVERLAY_DIR)
         # YOLO 추론은 오래 걸리는 동기 작업 → 이벤트 루프를 막지 않도록 스레드에서 실행
         analyze = partial(service.analyze_video, temp_path, OVERLAY_DIR if overlay else None)
-        return await run_in_threadpool(analyze)
+        with metrics.IN_PROGRESS.track_inprogress():
+            result = await run_in_threadpool(analyze)
+        metrics.VIDEOS.labels(result["status"]).inc()
+        metrics.record_predictions(result["predictions"])
+        return result
     except VideoReadError as error:
+        metrics.VIDEOS.labels("bad_video").inc()
         raise HTTPException(400, str(error)) from error
     except VideoTooShortError as error:
+        metrics.VIDEOS.labels("too_short").inc()
         raise HTTPException(422, str(error)) from error
+    except HTTPException:
+        raise
+    except Exception:
+        metrics.VIDEOS.labels("error").inc()
+        raise
     finally:
         temp_path.unlink(missing_ok=True)
 

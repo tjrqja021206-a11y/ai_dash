@@ -3,7 +3,9 @@
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
 python-multipart==0.0.34        # UploadFile(multipart) 수신
+prometheus-client==0.27.0       # GET /metrics
 ultralytics==8.4.203            # YOLO11 Pose + ByteTrack
+openvino==2026.5.1              # CPU 추론 엔진 (services/pose_backend.py)
 lap==0.5.14                     # ByteTrack 매칭 (없으면 ultralytics가 실행 중 설치를 시도)
 scikit-learn==1.9.1             # ★ 모델 학습 버전과 동일해야 함
 numpy==2.5.4

@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from routers import predictions
 from services.action_inference import ActionInferenceService
@@ -53,6 +54,11 @@ app = FastAPI(
 app.include_router(predictions.router)
 
 
+@app.get("/metrics", tags=["health"], summary="Prometheus 지표")
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.get("/health", tags=["health"], summary="서버·모델 준비 상태")
 def health(request: Request):
     service = request.app.state.service
@@ -60,5 +66,6 @@ def health(request: Request):
         "status": "ok" if service else "error",
         "model_ready": service is not None,
         "error": request.app.state.load_error,
+        "pose_engine": service.pipeline.engine if service else None,
         "model": service.bundle.summary() if service else None,
     }

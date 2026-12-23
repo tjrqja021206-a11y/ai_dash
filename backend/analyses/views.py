@@ -14,7 +14,14 @@ GET    /api/v1/analyses/cameras/{name}/preview/  카메라 현재 화면 + 관�
 
 from django.conf import settings
 from django.http import Http404, HttpResponse
-from rest_framework import status, viewsets
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    inline_serializer,
+)
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -30,7 +37,22 @@ from .serializers import (
 )
 
 
+# API 문서(/api/docs/)에 보여 줄 응답 형식
+ACCEPTED = inline_serializer("AnalysisAccepted", {
+    "id": serializers.IntegerField(),
+    "status": serializers.CharField(),
+    "status_url": serializers.CharField(),
+})
+VIDEO_RESPONSES = {
+    (200, "video/mp4"): OpenApiTypes.BINARY,
+    (206, "video/mp4"): OpenApiTypes.BINARY,
+    404: OpenApiResponse(description="영상이 없거나 내 작업이 아님"),
+    416: OpenApiResponse(description="Range 범위가 영상 크기를 벗어남"),
+}
+
+
 class AnalysisJobViewSet(viewsets.ModelViewSet):
+    queryset = AnalysisJob.objects.none()  # 문서 생성용. 실제 조회는 get_queryset
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
@@ -47,6 +69,15 @@ class AnalysisJobViewSet(viewsets.ModelViewSet):
             return AnalysisJobStatusSerializer
         return AnalysisJobSerializer
 
+    @extend_schema(
+        summary="분석 접수",
+        responses={
+            202: ACCEPTED,
+            400: OpenApiResponse(description="영상 형식·크기·카메라 이름이 잘못됨"),
+            429: OpenApiResponse(description="동시에 맡길 수 있는 작업 수를 넘음"),
+            503: OpenApiResponse(description="작업 큐에 연결할 수 없음"),
+        },
+    )
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -81,10 +112,12 @@ class AnalysisJobViewSet(viewsets.ModelViewSet):
             if file:
                 file.delete(save=False)
 
+    @extend_schema(summary="원본 영상 (구간 재생 지원)", responses=VIDEO_RESPONSES)
     @action(detail=True, methods=["get"])
     def video(self, request, pk=None):
         return protected_file(request, self.get_object().video)
 
+    @extend_schema(summary="관절을 그린 영상 (구간 재생 지원)", responses=VIDEO_RESPONSES)
     @action(detail=True, methods=["get"])
     def overlay(self, request, pk=None):
         return protected_file(request, self.get_object().overlay_video)
@@ -93,7 +126,16 @@ class AnalysisJobViewSet(viewsets.ModelViewSet):
     def status(self, request, pk=None):
         return Response(self.get_serializer(self.get_object()).data)
 
-    @action(detail=False, methods=["get"])
+    @extend_schema(
+        summary="선택할 수 있는 카메라",
+        responses=inline_serializer("Cameras", {
+            "cameras": serializers.ListField(child=serializers.CharField()),
+            "default_seconds": serializers.IntegerField(),
+            "min_seconds": serializers.IntegerField(),
+            "max_seconds": serializers.IntegerField(),
+        }),
+    )
+    @action(detail=False, methods=["get"], pagination_class=None)
     def cameras(self, request):
         return Response(
             {
@@ -104,6 +146,12 @@ class AnalysisJobViewSet(viewsets.ModelViewSet):
             }
         )
 
+    @extend_schema(
+        summary="카메라 현재 화면",
+        parameters=[OpenApiParameter("name", str, OpenApiParameter.PATH)],
+        responses={(200, "image/jpeg"): OpenApiTypes.BINARY,
+                   502: OpenApiResponse(description="카메라에 연결할 수 없음")},
+    )
     @action(detail=False, methods=["get"], url_path=r"cameras/(?P<name>[^/.]+)/preview")
     def camera_preview(self, request, name=None):
         # 허용 목록의 이름만 받음 → 사용자가 임의 주소로 서버가 요청하게 만들 수 없음
