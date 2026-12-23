@@ -37,15 +37,13 @@ flowchart LR
     B["브라우저"] -->|"분석 요청 · 상태 조회"| D["Django · DRF"]
     D -->|"작업 저장"| P[("PostgreSQL")]
     D -->|"작업 번호"| R[("Redis")]
+    BT["Celery Beat"] -->|"30초마다<br/>멈춘 작업 확인"| R
     R --> C["Celery Worker"]
     CAM["휴대폰 카메라"] -.->|"8초 촬영"| C
-    C -->|"영상"| F["FastAPI<br/>YOLO11-Pose + Random Forest"]
-    F -->|"사람별 예측"| C
+    C <-->|"영상 → 사람별 예측"| F["FastAPI<br/>YOLO11-Pose<br/>Random Forest"]
     C -->|"결과 · 생존 신호"| P
-    BT["Celery Beat"] -->|"멈춘 작업 찾기"| P
-    BT -->|"다시 등록"| R
-    M["Prometheus · Grafana"] -.->|"지표 수집"| F
-    M -.->|"지표 수집"| P
+    P -.->|"작업 지표"| M["Prometheus<br/>Grafana"]
+    F -.->|"AI 지표"| M
 ```
 
 | 결정 | 이유 |
@@ -181,11 +179,13 @@ docker compose exec django python manage.py createsuperuser
 
 ```bash
 cd backend && pip install -r requirements.txt
-USE_SQLITE=1 python manage.py test       # 웹 서비스 (동시 처리 시험 4건은 PostgreSQL에서만 실행)
+USE_SQLITE=1 python manage.py test       # 웹 서비스
 
 cd ../training && pip install numpy pandas scikit-learn joblib pytest
 python -m pytest tests                   # 모델 (약 1분)
 ```
+
+SQLite로 실행하면 동시 처리 시험 4건은 건너뜁니다. PostgreSQL에서는 55건을 모두 실행합니다.
 
 ## 폴더
 
