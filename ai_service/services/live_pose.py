@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 from services.overlay import PALETTE, _draw_person
+from services.pose_backend import load_pose_model
 
 KEYPOINT_OK = 0.5
 CORE = (5, 6, 11, 12)          # 어깨·골반: 없으면 Feature를 만들 수 없음
@@ -46,9 +47,7 @@ def assess(points: np.ndarray, conf: np.ndarray, box: np.ndarray, frame_h: int) 
 
 class LivePose:
     def __init__(self, pose_model_path: Path, device, image_size: int = 640, conf: float = 0.25):
-        from ultralytics import YOLO
-
-        self.model = YOLO(str(pose_model_path))
+        self.model, _ = load_pose_model(pose_model_path, device, image_size)
         self.device = device
         self.image_size = image_size
         self.conf = conf

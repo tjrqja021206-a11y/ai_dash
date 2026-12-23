@@ -118,6 +118,8 @@ def load_bundle(model_dir: Path = MODEL_DIR) -> ModelBundle:
 
     window_model = joblib.load(model_dir / "action_model.joblib")
     clip_model = joblib.load(model_dir / info["clip_model"])
+    # 한 번에 예측하는 양이 적어, 여러 스레드를 준비하는 시간이 계산 시간보다 깁니다. 하나로 계산하는 편이 빠름
+    window_model.n_jobs = clip_model.n_jobs = 1
 
     expected_window = len(window_feature_columns())
     expected_clip = len(clip_feature_columns())

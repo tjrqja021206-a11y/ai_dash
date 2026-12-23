@@ -19,6 +19,8 @@ RUN pip install --no-cache-dir \
     -r requirements.txt
 
 COPY . .
+# CPU 추론용으로 변환한 모델을 이미지에 넣어 둠
+RUN python scripts/export_openvino.py
 
 EXPOSE 8001
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \

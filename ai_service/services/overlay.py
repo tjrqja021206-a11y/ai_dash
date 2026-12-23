@@ -36,11 +36,25 @@ def _even(value: float) -> int:
 
 
 def _lookup(track: TrackData, max_back: int) -> dict[int, np.ndarray]:
-    """프레임 번호 → 관절 (17,2). 처리하지 않은 프레임은 직전 검출을 max_back장까지 이어서 씁니다."""
+    """프레임 번호 → 관절 (17,2).
+
+    관절을 찾지 않고 건너뛴 프레임은 앞뒤 검출 사이를 이어 그려 뼈대가 끊기지 않게 합니다.
+    사이가 max_back장보다 벌어지면(가려진 구간) 직전 위치를 max_back장까지만 유지합니다.
+    """
     table: dict[int, np.ndarray] = {}
-    for index, points in zip(track.frame_indices, track.keypoints):
+    found = list(zip(track.frame_indices, track.keypoints))
+    for (index, points), (after, target) in zip(found, [*found[1:], (None, None)]):
+        gap = after - index if after is not None else None
         for offset in range(max_back + 1):
-            table.setdefault(index + offset, points)
+            if gap is not None and offset >= gap:
+                break
+            if gap is None or gap > max_back:
+                table[index + offset] = points
+                continue
+            moved = points + (target - points) * (offset / gap)
+            missing = np.all(points == 0, axis=1) | np.all(target == 0, axis=1)
+            moved[missing] = points[missing]  # 한쪽에서 못 찾은 관절은 이어 그리지 않음
+            table[index + offset] = moved
     return table
 
 

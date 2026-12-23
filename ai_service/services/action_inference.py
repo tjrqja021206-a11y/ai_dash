@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from services import metrics
 from services.model_loader import ModelBundle
 from services.pose_pipeline import (
     PosePipeline,
@@ -211,7 +212,8 @@ class ActionInferenceService:
             if track.span < self.min_track_sec or len(track.times) < self.min_valid:
                 skipped.append(track.track_id)
                 continue
-            result = self.predict_track(track)
+            with metrics.stage("classify"):
+                result = self.predict_track(track)
             if result is None:
                 skipped.append(track.track_id)
             else:
@@ -231,12 +233,13 @@ class ActionInferenceService:
             from services.overlay import render_overlay
 
             try:
-                info = render_overlay(
-                    path, meta, tracks,
-                    {p["track_id"]: p for p in predictions},
-                    overlay_dir,
-                    analysis_stride=self.pipeline.frame_stride(meta.fps),
-                )
+                with metrics.stage("overlay"):
+                    info = render_overlay(
+                        path, meta, tracks,
+                        {p["track_id"]: p for p in predictions},
+                        overlay_dir,
+                        analysis_stride=self.pipeline.frame_stride(meta.fps),
+                    )
                 overlay = {k: v for k, v in info.items() if k != "path"}
                 overlay["url"] = f"/overlay/{info['id']}"
             except Exception as error:  # Overlay 실패가 예측 결과를 막지 않게 함
