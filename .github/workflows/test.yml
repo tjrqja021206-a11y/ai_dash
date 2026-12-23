@@ -28,8 +28,8 @@ jobs:
       POSTGRES_HOST: 127.0.0.1
       DJANGO_SECRET_KEY: only-for-ci
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -45,8 +45,8 @@ jobs:
       run:
         working-directory: training
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       # 포즈 추출은 하지 않으므로 torch와 ultralytics는 설치하지 않습니다.
@@ -60,8 +60,8 @@ jobs:
       run:
         working-directory: ai_service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -74,7 +74,7 @@ jobs:
     name: 경고 규칙
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: >
           docker run --rm -v "$PWD/monitoring:/rules" --entrypoint promtool
           prom/prometheus:v3.8.1 test rules /rules/alerts_test.yml
@@ -87,8 +87,8 @@ jobs:
     env:
       COMPOSE_PROFILES: monitoring
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: 비밀 값 만들기 (복구 대기 시간은 시험용으로 짧게)
