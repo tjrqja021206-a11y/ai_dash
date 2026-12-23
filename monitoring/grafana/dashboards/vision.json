@@ -497,7 +497,56 @@
      },
      "min": 0
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "pose"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "관절 찾기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "classify"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "동작 분류"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "overlay"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "결과 영상 만들기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "wait"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "차례 기다림"
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "legend": {
@@ -550,7 +599,80 @@
      },
      "min": 0
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "ok"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "성공"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "no_person"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "사람 없음"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "no_valid_person"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "분석할 만한 사람 없음"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "bad_video"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "열 수 없는 영상"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "too_short"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "너무 짧은 영상"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "error"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "오류"
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "legend": {
@@ -817,7 +939,212 @@
      },
      "noValue": "-"
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A001"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "키오스크 두드리기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A002"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "한손 물건 던지기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A003"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "앞차기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A004"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "잡고 흔들기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A005"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "밀치기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A006"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "휘두르기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A007"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "바닥에 앉기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A008"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "위에 앉기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A009"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "앞으로 눕기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A010"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "뒤로 눕기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A011"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "몸통 박치기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A012"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "쪼그려 물건 빼내기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A013"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "샷건"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A014"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "구토"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A015"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "옆으로 쓰러지기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A016"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "뒤로 넘어지기"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "A017"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "앞으로 넘어지기"
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "orientation": "horizontal",
