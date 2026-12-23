@@ -1,6 +1,6 @@
 """Track ID별 관절 시계열 → Random Forest(hybrid) 예측.
 
-학습 스크립트(subject10_pose_action/scripts/48_test_motion_capture_actions.py)의
+학습 스크립트(training/scripts/48_test_motion_capture_actions.py)의
 clip_vectors()·run_fold()와 같은 순서로 계산합니다.
 
   1. 트랙 전체에서 Frame Feature 35개(robust 15 + extended 20)를 계산

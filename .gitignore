@@ -24,6 +24,5 @@ backend/db.sqlite3
 .DS_Store
 Thumbs.db
 
-# training/ 재학습 산출물·관절 원본 데이터 (서비스 모델은 ai_service/models/)
-training/artifacts/
-training/data/
+# 51번으로 다시 학습한 모델 (서비스가 쓰는 모델은 ai_service/models/)
+training/artifacts/motion_capture_aug/*.joblib

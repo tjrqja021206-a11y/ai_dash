@@ -1,5 +1,5 @@
 # FastAPI 추론 서버 (Python 3.12)
-# 학습 환경(subject10_pose_action)과 같은 버전으로 맞춰 joblib 모델 호환성을 지킵니다.
+# 학습 환경(training/)과 같은 버전으로 맞춰 joblib 모델 호환성을 지킵니다.
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
 python-multipart==0.0.34        # UploadFile(multipart) 수신

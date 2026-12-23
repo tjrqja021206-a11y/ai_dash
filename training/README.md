@@ -1,40 +1,116 @@
-# training — 증강 재학습·신뢰도 보정 (선택 확장)
+# 모델 학습
 
-웹 서비스의 기본 원칙은 "모델을 새로 학습하지 않는다"입니다. 이 폴더는 그 위에 더한 **선택 확장**의 코드와 결과입니다.
-새 촬영 없이 기존 255개 영상(S01~S05, 5명 × 17동작 × 3방향)의 **관절 좌표만 증강해** 다시 학습했고, 모델 확률을 "정답 가능성"으로 보정했습니다.
-자세한 설명과 결과는 기술 문서의 [7-5](../docs/기술문서.md#7-5-기존-영상-증강으로-재학습)·[7-6](../docs/기술문서.md#7-6-신뢰도-보정--정답-가능성)에 있습니다.
+[← 프로젝트 README](../README.md)
 
-## 파일
+> 영상에서 사람의 관절 좌표를 뽑아 **17개 동작**을 구분하는 모델. 처음 보는 사람의 영상에서 정확도 **90.6%**
 
-| 파일 | 내용 |
+웹 서비스가 쓰는 모델의 데이터, 학습 코드, 실험 결과입니다. 서비스가 실제로 불러오는 모델 파일은 [`ai_service/models/`](../ai_service/models)에 있습니다.
+
+| 항목 | 내용 |
 |---|---|
-| `scripts/51_train_augmented_motion_model.py` | 관절 좌표 증강(fps·pad·mirror·speed·camera·noise) → 사람 교차 검증으로 비교 → 최종 모델 저장 |
-| `scripts/52_fit_confidence_calibration.py` | 처음 보는 사람 예측 2,295건으로 로지스틱 회귀 보정기 학습 → `calibration.json` |
-| `reports/motion_capture_aug/experiments.csv` | 증강 하나씩 효과 (원본·웹캠 15fps·웹캠 60fps 정확도) |
-| `reports/motion_capture_aug/combo/`, `tune/` | 증강 조합·배수·확률 비교 → 채택: `fps+pad+speed`, ×6, p=0.7 |
-| `reports/motion_capture_aug/svcpath/`, `raw48/` | 서비스 경로(59.88fps 보간) vs 원래 48번 방식 비교 |
-| `reports/motion_capture_aug/calib/` | 보정 결과(`calibration.txt`: ECE 0.462 → 0.011)와 입력 데이터 `oof_predictions.csv` |
-| `reports/motion_capture_aug/run_*.log` | 실행 기록 |
+| 데이터 | 5명 × 17개 동작 × 3방향(앞·오른쪽·뒤) = 영상 255개 |
+| 입력 | YOLO11n-Pose로 뽑은 관절 17개의 좌표와 신뢰도 |
+| 모델 | Random Forest 2개 결합 (2초 구간 모델 + 영상 전체 모델) |
+| 정확도 | 영상 단위 **90.6%** (한 사람을 빼고 학습한 뒤 그 사람으로 시험, 5회) |
+| 비교 기준 | 무작위로 찍으면 5.9% |
 
-학습 결과 모델은 서비스가 바로 쓰는 위치에 있습니다: `ai_service/models/action_model.joblib`, `clip_model.joblib`, `model_info.json`, `calibration.json`.
+## 진행 과정
 
-## 다시 실행하기
-
-두 스크립트 모두 Feature 계산에 **웹 서비스와 같은 코드**(`ai_service/src`, `ai_service/services`)를 import합니다. 그래서 학습과 추론의 입력이 같습니다.
-
-```bash
-# 보정기만 다시 학습 (저장소에 있는 oof_predictions.csv 사용, 몇 초)
-python training/scripts/52_fit_confidence_calibration.py
-# → training/artifacts/motion_capture_aug/calibration.json  (ai_service/models/calibration.json과 같은 값)
+```mermaid
+flowchart LR
+    V["영상"] --> K["관절 좌표 추출<br/>YOLO11n-Pose"]
+    K --> W["2초 구간 특징<br/>관절 각도 · 기울기 · 속도"]
+    K --> C["영상 전체 요약 특징"]
+    W --> M1["구간 모델"]
+    C --> M2["영상 모델"]
+    M1 --> S["확률 합산"]
+    M2 --> S
+    S --> R["동작 이름"]
 ```
 
-51번은 관절 CSV(약 72MB, 원본 학습 프로젝트 `data/motion_capture_keypoints/S01~S05`)가 필요해 저장소에는 넣지 않았습니다.
-CSV를 `training/data/motion_capture_keypoints/`에 두거나 `--keypoint-root`로 경로를 지정해 실행합니다.
+| 단계 | 스크립트 | 내용 |
+|---|---|---|
+| 기초 | `01` \~ `25` | 이미지·영상 입력, 포즈 추출, 정규화, 각도 계산 |
+| 6개 동작 기준 모델 | `26` \~ `40` | 데이터 검수, 사람 단위 분할, 첫 Random Forest 학습과 평가 |
+| 실시간 인식 | `41` \~ `45` | 저장 영상과 IP Webcam에서 실시간 인식 |
+| 17개 동작 | `46` \~ `49` | 직접 촬영한 영상으로 특징을 바꿔 가며 비교 |
+| 웹캠 대응 | `51`, `52` | 증강 재학습과 신뢰도 보정 |
+| 결과 그림 | `53` | 혼동 행렬 그리기 |
+
+6개 동작 기준 모델의 전체 흐름은 [파이프라인 그림](reports/subject10_pipeline.png)에 있습니다.
+
+## 결과
+
+![동작별로 맞히고 틀린 영상 수](reports/motion_capture/confusion_matrix.png)
+
+동작마다 영상 15개로 시험했습니다. 대각선이 맞힌 영상이고, 나머지 칸이 틀린 영상입니다. 17개 중 8개 동작은 모두 맞혔습니다.
+
+### 특징을 바꿔 가며 비교
+
+| 특징 | 영상 단위 정확도 |
+|---|:--:|
+| 정규화한 좌표를 그대로 펼침 (`seq`) | 74.1% |
+| 방향에 덜 민감한 각도·기울기·높이 (`robust`) | 81.2% |
+| 팔다리 뻗은 거리와 손발 속도 추가 (`robust2`) | 83.9% |
+| 영상 전체를 보는 모델 결합 (`hybrid`) | **90.6%** |
+
+`hybrid`가 특히 도움이 된 것은 눕기와 넘어지기처럼 **어떻게 바닥까지 갔는지**를 봐야 하는 동작입니다. 2초만 보면 둘 다 바닥에 있는 사람으로 보입니다.
+
+### 웹캠에서 정확도가 떨어진 문제
+
+- **문제** — 촬영 영상으로 학습한 모델이 웹캠 조건(15 fps, 앞뒤에 멈춘 구간)에서는 80.0%로 떨어졌습니다.
+- **해결** — 관절 좌표의 프레임 간격, 앞뒤 정지 구간, 동작 속도를 바꾼 데이터를 만들어 다시 학습했습니다.
+- **결과** — 같은 조건에서 <b>87.8%</b>로 올랐습니다. 원본 영상의 정확도는 89.0%에서 88.2%로 조금 내려갔지만, 실제로 쓰는 환경이 웹캠이라 이 모델을 골랐습니다. 이 값들은 웹 서비스와 같은 전처리로 잰 것이라 위의 90.6%와 다릅니다.
+
+### 신뢰도 보정
+
+모델이 말하는 확률은 평균 0.43인데 실제 정답률은 0.89였습니다. 화면에 그대로 보여 주면 맞는 답도 못 미더워 보입니다. 보정 모델을 따로 학습해 오차(ECE)를 0.462에서 **0.011**로 줄였습니다.
+
+## 한계
+
+- 촬영한 사람이 5명이라 체형과 습관이 다른 사람에게는 정확도가 달라질 수 있습니다.
+- 학습에 없는 방향에서 찍으면 크게 떨어집니다. 방향 하나를 통째로 빼고 시험하면 `hybrid`도 45\~68%입니다.
+- 비슷한 동작은 아직 헷갈립니다. 밀치기(9/15)는 잡고 흔들기로, 쪼그려 물건 빼내기(10/15)는 앞으로 눕기로 자주 틀립니다.
+
+## 실행
+
+Python 3.11 이상과 [uv](https://docs.astral.sh/uv/)가 필요합니다.
 
 ```bash
-python training/scripts/51_train_augmented_motion_model.py --experiments all          # 증강별 비교 (오래 걸림)
-python training/scripts/51_train_augmented_motion_model.py --oof <실험이름>          # 보정용 예측 수집
-python training/scripts/51_train_augmented_motion_model.py --final <실험이름>        # 5명 전체로 최종 모델 저장
+cd training
+uv sync
+
+# 저장된 관절 좌표로 특징별 정확도 비교
+uv run python scripts/48_test_motion_capture_actions.py
+
+# 신뢰도 보정 결과 다시 계산
+uv run python scripts/52_fit_confidence_calibration.py
 ```
 
-결과 모델은 `training/artifacts/`에 저장됩니다(`.gitignore`). 서비스에 적용하려면 `ai_service/models/`로 복사합니다.
+두 스크립트는 `reports/`와 `artifacts/`의 결과 파일을 새로 씁니다. 원본을 두고 싶으면 `48`번에 `--output-dir`과 `--model-dir`로 다른 폴더를 지정하세요.
+
+### 자동 시험
+
+```bash
+uv run pytest
+```
+
+- 특징 계산이 맞는지 확인합니다. 예를 들어 카메라와의 거리가 달라지거나 화면이 좌우로 뒤집혀도 같은 값이 나와야 합니다.
+- 저장된 관절 좌표로 모델을 처음부터 다시 학습해 정확도 90.6%가 나오는지 확인합니다(허용 차이 2%p).
+
+사람이 찍힌 영상과 사진은 올리지 않았습니다. 관절 좌표 CSV가 들어 있어 학습과 평가는 영상 없이 할 수 있습니다. `51`번은 웹 서비스와 같은 코드로 특징을 계산하려고 옆에 있는 `ai_service` 폴더를 불러옵니다. 다시 학습한 모델은 `artifacts/motion_capture_aug/`에 저장되며, 서비스에 쓰려면 `ai_service/models/`로 복사합니다. 실험 과정은 기술 문서의 [7-5](../docs/기술문서.md#7-5-기존-영상-증강으로-재학습)와 [7-6](../docs/기술문서.md#7-6-신뢰도-보정--정답-가능성)에 있습니다.
+
+## 폴더
+
+```text
+training/
+├── scripts/     # 단계별 실행 스크립트 (번호 순서)
+├── src/         # 포즈·특징·구간 계산 공통 함수
+├── configs/     # 동작 목록, 분할, 실행 설정
+├── data/        # 관절 좌표 CSV, 분할 정보
+├── artifacts/   # 학습된 모델
+├── tests/       # 자동 시험
+└── reports/     # 평가 결과
+```
+
+동작 17개의 이름은 [motion_capture_action_classes.csv](configs/motion_capture_action_classes.csv)에 있습니다.
