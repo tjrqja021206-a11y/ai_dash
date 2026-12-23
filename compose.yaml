@@ -72,6 +72,7 @@ services:
     image: vision_action_ai
     environment:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      ACTION_ENGINE: ${ACTION_ENGINE:-hybrid}
     ports:
       - "127.0.0.1:8001:8001"         # 로그인 기능이 없는 내부 서버라 이 PC에서만 접근
     restart: unless-stopped
