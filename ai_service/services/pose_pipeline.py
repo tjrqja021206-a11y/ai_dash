@@ -51,6 +51,7 @@ class TrackData:
     times: list[float] = field(default_factory=list)
     keypoints: list[np.ndarray] = field(default_factory=list)   # (17, 2) px
     confidences: list[float] = field(default_factory=list)      # 관절 신뢰도 평균
+    rows: list[tuple] = field(default_factory=list)             # 앙상블 모델용 프레임별 특징값
 
     @property
     def span(self) -> float:

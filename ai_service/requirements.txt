@@ -9,6 +9,7 @@ openvino==2026.5.1              # CPU 추론 엔진 (services/pose_backend.py)
 lap==0.5.14                     # ByteTrack 매칭 (없으면 ultralytics가 실행 중 설치를 시도)
 scikit-learn==1.9.1             # ★ 모델 학습 버전과 동일해야 함
 numpy==2.5.4
+scipy>=1.11                     # find_peaks (services/ensemble_model.py)
 pandas==3.1.1
 joblib==1.6.0
 av==19.0.2                      # Overlay 결과 영상 H.264 인코딩 (OpenCV pip 빌드에는 H.264 인코더 없음)

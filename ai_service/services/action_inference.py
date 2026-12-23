@@ -73,6 +73,7 @@ class ActionInferenceService:
     def __init__(self, bundle: ModelBundle):
         self.bundle = bundle
         self.pipeline = PosePipeline(bundle.pose_model_path, bundle.tracker_path, bundle.project)
+        self.device, self.engine = self.pipeline.device, self.pipeline.engine
         info, project = bundle.info, bundle.project
         self.fps = float(info["fps"])
         self.window = int(round(float(info["window_sec"]) * self.fps))
@@ -96,6 +97,15 @@ class ActionInferenceService:
             "motion_rel": float(trim.get("motion_rel", 0.2)),
             "min_frames": self.min_valid,
         }
+
+    def summary(self) -> dict:
+        return self.bundle.summary()
+
+    def frame_stride(self, fps: float) -> int:
+        return self.pipeline.frame_stride(fps)
+
+    def extract_tracks(self, path: Path, meta):
+        return self.pipeline.extract_tracks(path, meta)
 
     # ------------------------------------------------
     # Feature
@@ -203,7 +213,7 @@ class ActionInferenceService:
                 f"영상이 너무 짧습니다. ({meta.duration_sec:.1f}초 < {self.min_track_sec}초)"
             )
 
-        tracks, frames_read = self.pipeline.extract_tracks(path, meta)
+        tracks, frames_read = self.extract_tracks(path, meta)
         if frames_read == 0:
             raise VideoTooShortError("영상에서 프레임을 읽지 못했습니다.")
 
@@ -238,7 +248,7 @@ class ActionInferenceService:
                         path, meta, tracks,
                         {p["track_id"]: p for p in predictions},
                         overlay_dir,
-                        analysis_stride=self.pipeline.frame_stride(meta.fps),
+                        analysis_stride=self.frame_stride(meta.fps),
                     )
                 overlay = {k: v for k, v in info.items() if k != "path"}
                 overlay["url"] = f"/overlay/{info['id']}"
