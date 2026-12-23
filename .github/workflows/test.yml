@@ -26,6 +26,7 @@ jobs:
       POSTGRES_USER: vision
       POSTGRES_PASSWORD: ci
       POSTGRES_HOST: 127.0.0.1
+      DJANGO_SECRET_KEY: only-for-ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

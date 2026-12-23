@@ -1,6 +1,7 @@
-# Vision Action Platform — 5개 서비스
+# Vision Action Platform — 6개 서비스
 #   django   : 화면·DRF API·회원·Admin (브라우저 공개 8000)
 #   celery   : 비동기 분석 Worker (Django 코드·이미지 공유)
+#   beat     : 주기 작업 (멈춘 작업 복구 30초마다, 보관 기간이 지난 영상 삭제 1시간마다)
 #   fastapi  : AI 추론 서버 (개발용으로 8001 공개 → /docs)
 #   redis    : Celery 작업 대기열
 #   postgres : 영구 DB (pgdata 볼륨)
@@ -30,6 +31,12 @@ services:
              --workers 3 --worker-class gthread --threads 4 --timeout 120 --access-logfile -"
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 6
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,6 +52,15 @@ services:
       redis:
         condition: service_healthy
       fastapi:
+        condition: service_healthy
+
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    depends_on:
+      django:
+        condition: service_healthy     # DB 구조 변경(migrate)이 끝난 뒤 시작
+      redis:
         condition: service_healthy
 
   fastapi:

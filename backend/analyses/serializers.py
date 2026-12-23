@@ -8,6 +8,7 @@
 from pathlib import Path
 
 from django.conf import settings
+from django.urls import reverse
 from rest_framework import serializers
 
 from .models import AnalysisJob, PersonPrediction
@@ -94,6 +95,7 @@ class AnalysisJobSerializer(serializers.ModelSerializer):
     total_seconds = serializers.FloatField(read_only=True)
     video_url = serializers.SerializerMethodField()
     overlay_url = serializers.SerializerMethodField()
+    attempt = serializers.IntegerField(read_only=True)
     predictions = PersonPredictionSerializer(many=True, read_only=True)
 
     class Meta:
@@ -101,7 +103,7 @@ class AnalysisJobSerializer(serializers.ModelSerializer):
         fields = [
             "id", "username", "title", "memo", "input_type", "input_type_display",
             "camera_name", "capture_seconds", "expected_action", "expected_action_name",
-            "status", "status_display", "stage", "is_finished", "celery_task_id",
+            "status", "status_display", "stage", "is_finished", "celery_task_id", "attempt",
             "result_status", "result_message", "error_message",
             "video_url", "overlay_url", "video_duration_sec", "video_fps", "processing_ms", "total_seconds",
             "created_at", "started_at", "completed_at", "predictions",
@@ -109,10 +111,15 @@ class AnalysisJobSerializer(serializers.ModelSerializer):
         read_only_fields = [f for f in fields if f not in ("title", "memo")]
 
     def get_video_url(self, job):
-        return job.video.url if job.video else None
+        return self._file_url("video", job) if job.video else None
 
     def get_overlay_url(self, job):
-        return job.overlay_video.url if job.overlay_video else None
+        return self._file_url("overlay", job) if job.overlay_video else None
+
+    @staticmethod
+    def _file_url(kind, job):
+        # 파일 경로 대신 권한을 확인하는 주소를 알려줌 (media_views.py)
+        return reverse(f"analyses:analysis-{kind}", args=[job.pk])
 
 
 class AnalysisJobStatusSerializer(serializers.ModelSerializer):

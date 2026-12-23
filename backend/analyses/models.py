@@ -56,13 +56,22 @@ class AnalysisJob(models.Model):
     processing_ms = models.PositiveIntegerField("AI 처리 시간(ms)", null=True, blank=True)
 
     created_at = models.DateTimeField("생성 시각", auto_now_add=True)
+    queued_at = models.DateTimeField("큐 등록 시각", null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
+    # 처리 중인 Worker가 주기적으로 갱신. 오래 멈춰 있으면 Worker가 죽은 것으로 보고 복구 (jobs.py)
+    heartbeat_at = models.DateTimeField("생존 신호", null=True, blank=True)
+    attempt = models.PositiveSmallIntegerField("처리 시도 횟수", default=0)
     # IP Webcam에서 첫 프레임을 받은 시각 → 화면의 실시간 녹화 초 카운터 기준
     capture_started_at = models.DateTimeField("녹화 시작 시각", null=True, blank=True)
     completed_at = models.DateTimeField("완료 시각", null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            # 내 작업 목록(최신순)과 복구 대상 조회가 전체를 훑지 않게 함
+            models.Index(fields=["user", "-created_at"], name="job_user_recent"),
+            models.Index(fields=["status", "heartbeat_at"], name="job_status_heartbeat"),
+        ]
 
     @property
     def capture_elapsed(self):

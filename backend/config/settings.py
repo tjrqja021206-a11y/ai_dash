@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -14,8 +16,15 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
 
+INSECURE_KEYS = {"dev-only-insecure-key-change-me", "change-me-to-a-long-random-string"}
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
-DEBUG = env_bool("DJANGO_DEBUG", True)
+DEBUG = env_bool("DJANGO_DEBUG", False)
+if not DEBUG and (not SECRET_KEY or SECRET_KEY in INSECURE_KEYS):
+    # 예시 키는 공개되어 있어 누구나 로그인 쿠키를 위조할 수 있으므로, 그대로는 켜지지 않게 함
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY를 바꾸세요. 만드는 법: "
+        'python -c "import secrets; print(secrets.token_urlsafe(50))"'
+    )
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:8000")
 
@@ -120,7 +129,8 @@ LOGOUT_REDIRECT_URL = "login"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.BasicAuthentication",  # curl 테스트용
+        # 요청마다 비밀번호를 보내는 방식이라 개발할 때(curl)만 허용
+        *(["rest_framework.authentication.BasicAuthentication"] if DEBUG else []),
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
@@ -137,6 +147,26 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
+# Redis가 멈췄을 때 접수 화면이 오래 멈추지 않고 바로 안내하도록 연결 시도를 짧게
+CELERY_BROKER_CONNECTION_TIMEOUT = 3
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0.2}
+CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 3, "socket_timeout": 30}
+# 주기 작업 (compose의 beat 서비스가 실행)
+CELERY_BEAT_SCHEDULE = {
+    "recover-stuck-jobs": {"task": "analyses.tasks.recover_stuck_jobs", "schedule": 30.0},
+    "purge-expired-videos": {"task": "analyses.tasks.purge_expired_videos", "schedule": 3600.0},
+}
+
+# ----------------------------------------------------
+# 작업 복구 (analyses/jobs.py)
+# ----------------------------------------------------
+JOB_HEARTBEAT_SECONDS = float(os.getenv("JOB_HEARTBEAT_SECONDS", "10"))  # 생존 신호 간격
+JOB_STALE_SECONDS = float(os.getenv("JOB_STALE_SECONDS", "60"))          # 이만큼 끊기면 멈춘 것으로 봄
+JOB_REQUEUE_SECONDS = float(os.getenv("JOB_REQUEUE_SECONDS", "600"))     # 이만큼 대기하면 큐에 다시 등록
+JOB_MAX_ATTEMPTS = int(os.getenv("JOB_MAX_ATTEMPTS", "2"))
+MAX_ACTIVE_JOBS_PER_USER = int(os.getenv("MAX_ACTIVE_JOBS_PER_USER", "3"))
+# 사람이 찍힌 영상을 며칠 뒤 지울지 (0 = 지우지 않음). 분석 결과는 남음
+VIDEO_RETENTION_DAYS = int(os.getenv("VIDEO_RETENTION_DAYS", "0"))
 
 # ----------------------------------------------------
 # AI 서버·입력 제한
