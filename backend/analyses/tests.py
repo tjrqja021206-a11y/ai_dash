@@ -167,7 +167,9 @@ class AnalysisApiTests(TestCase):
         with open(overlay_path, "rb") as file:
             self.assertEqual(file.read(), b"fake-mp4")
         detail = self.client.get(f"/api/v1/analyses/{job_id}/").data
-        self.assertTrue(detail["overlay_url"].endswith(f"overlay_job_{job_id}.mp4"))
+        # 파일 경로가 아니라 권한을 확인하는 주소를 알려줌
+        self.assertEqual(detail["overlay_url"], f"/api/v1/analyses/{job_id}/overlay/")
+        self.assertEqual(self.client.get(detail["overlay_url"]).getvalue(), b"fake-mp4")
 
         self.assertEqual(self.client.delete(f"/api/v1/analyses/{job_id}/").status_code, 204)
         self.assertFalse(__import__("os").path.exists(overlay_path))

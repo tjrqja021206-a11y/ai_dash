@@ -190,6 +190,7 @@
   function showFormError(msg) { formError.textContent = msg; formError.hidden = false; }
   function flattenErrors(body) {
     if (typeof body === "string") return body;
+    if (body.detail) return body.detail;
     return Object.entries(body).map(([k, v]) => `${k === "detail" || k === "non_field_errors" ? "" : k + ": "}${[].concat(v).join(" ")}`).join(" / ");
   }
 
