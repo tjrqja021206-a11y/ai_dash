@@ -28,6 +28,31 @@
 </div>
 
 <section class="card">
+  <h2>모델 버전별 결과</h2>
+  <p class="help">정답률은 사용자가 결과 화면에서 실제 동작을 확인해 준 예측만으로 계산합니다. 확인 수가 적으면 참고만 하세요.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr>
+        <th>모델</th><th class="num">예측</th><th class="num">불확실</th><th class="num">확인</th><th class="num">확인한 것의 정답률</th>
+      </tr></thead>
+      <tbody>
+      {% for row in model_quality %}
+        <tr>
+          <td>{{ row.version }}</td>
+          <td class="num">{{ row.total }}</td>
+          <td class="num">{{ row.uncertain_pct }}%</td>
+          <td class="num">{{ row.checked }}</td>
+          <td class="num">{% if row.accuracy_pct is None %}-{% else %}{{ row.accuracy_pct }}% ({{ row.correct }}/{{ row.checked }}){% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="muted">아직 예측이 없습니다.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
   <div class="card-head">
     <h2>최근 작업</h2>
     <a href="{% url 'admin:analyses_analysisjob_changelist' %}">Admin에서 전체 보기 ↗</a>

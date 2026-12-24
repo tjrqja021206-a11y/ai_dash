@@ -9,8 +9,8 @@ class PersonPredictionInline(admin.TabularInline):
     model = PersonPrediction
     extra = 0
     can_delete = False
-    fields = ("track_id", "action_id", "action_label", "confidence", "is_uncertain",
-              "window_count", "duration_sec", "mean_keypoint_conf")
+    fields = ("track_id", "action_id", "action_label", "confidence", "is_uncertain", "uncertain_reason",
+              "window_count", "duration_sec", "mean_keypoint_conf", "feedback_action")
     readonly_fields = fields
 
 
@@ -18,13 +18,13 @@ class PersonPredictionInline(admin.TabularInline):
 class AnalysisJobAdmin(admin.ModelAdmin):
     list_display = ("id", "user", "input_type", "status", "title", "expected_action",
                     "prediction_count", "processing_ms", "created_at")
-    list_filter = ("status", "input_type", "expected_action", "created_at")
+    list_filter = ("status", "input_type", "model_version", "expected_action", "created_at")
     search_fields = ("user__username", "title", "memo", "camera_name")
     # 영상 주소는 공개하지 않으므로 파일 칸 대신 권한을 확인하는 링크를 보여줌
     exclude = ("video", "overlay_video")
     readonly_fields = ("video_links", "attempt", "queued_at", "heartbeat_at",
                        "celery_task_id", "created_at", "started_at", "completed_at",
-                       "processing_ms", "video_duration_sec", "video_fps",
+                       "processing_ms", "model_version", "video_duration_sec", "video_fps",
                        "result_status", "result_message")
     inlines = [PersonPredictionInline]
     date_hierarchy = "created_at"
@@ -47,8 +47,8 @@ class AnalysisJobAdmin(admin.ModelAdmin):
 @admin.register(PersonPrediction)
 class PersonPredictionAdmin(admin.ModelAdmin):
     list_display = ("id", "job", "job_user", "track_id", "action_id", "action_label",
-                    "confidence", "is_uncertain", "created_at")
-    list_filter = ("action_id", "is_uncertain", "job__input_type", "job__status")
+                    "confidence", "is_uncertain", "feedback_action", "created_at")
+    list_filter = ("action_id", "is_uncertain", "uncertain_reason", "feedback_action", "job__model_version", "job__input_type", "job__status")
     search_fields = ("job__user__username", "action_label", "job__id")
     list_select_related = ("job__user",)
 

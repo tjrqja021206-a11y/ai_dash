@@ -23,6 +23,9 @@ ACTIONS = [
     ("A017", "fall_forward", "앞으로 넘어지기"),
 ]
 
+# 사용자가 결과를 확인할 때, 영상 속 동작이 17개 중에 없으면 고르는 값
+NOT_LISTED = "NONE"
+
 ACTION_CHOICES = [(action_id, f"{action_id} {name}") for action_id, _, name in ACTIONS]
 ACTION_NAMES = {action_id: name for action_id, _, name in ACTIONS}
 ACTION_LABELS = {action_id: label for action_id, label, _ in ACTIONS}
