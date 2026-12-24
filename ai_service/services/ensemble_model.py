@@ -212,14 +212,19 @@ def motion_summary(seq):
     return np.nan_to_num(np.asarray(feats, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
 
 
-def predict_proba(seq, models):
-    """30-step × 40 → 17동작 확률"""
+def tree_features(seq):
+    """30-step × 40 → ExtraTrees 입력 (1, 2646)"""
     seq = seq[None]                                             # (1, 30, 40)
     lo, hi = seq.min(1), seq.max(1)                             # 40개마다 30칸 중 최소·최대
     # ExtraTrees 입력 2,646 = 값 1,200 + 변화량 1,160 + 평균·표준편차·최소·최대·범위 200 + 움직임 요약 86
-    features = np.hstack([seq.reshape(1, -1), np.diff(seq, axis=1).reshape(1, -1), seq.mean(1), seq.std(1),
+    return np.hstack([seq.reshape(1, -1), np.diff(seq, axis=1).reshape(1, -1), seq.mean(1), seq.std(1),
                           lo, hi, hi - lo, motion_summary(seq[0, :, :38])[None]])
-    p_trees = models["trees"].predict_proba(features)          # (1, 17) 나무 1,000개의 투표 비율
+
+
+def predict_proba(seq, models):
+    """30-step × 40 → 17동작 확률"""
+    p_trees = models["trees"].predict_proba(tree_features(seq))    # (1, 17) 나무 1,000개의 투표 비율
+    seq = seq[None]
     # 1D-CNN 입력: 값 40 + 변화량 40 채널, 30-step. transpose 로 (1, 80, 30) = (채널, 시간) 순서
     cnn_in = np.concatenate([seq, np.diff(seq, axis=1, prepend=seq[:, :1])], 2).transpose(0, 2, 1).astype(np.float32)
     with torch.no_grad():                                       # 학습이 아니니 기울기 계산은 끈다
@@ -228,8 +233,8 @@ def predict_proba(seq, models):
     return ((p_trees + p_cnn) / 2)[0]                           # 두 모델 평균 → 17동작 확률
 
 
-def window_probs(track, models):
-    """한 사람 → 창마다 17동작 확률 목록 (판단할 수 없으면 빈 목록)"""
+def window_sequences(track):
+    """한 사람 → 8초 창마다 30-step × 40 (판단할 수 없으면 빈 목록)"""
     times, values, usable, conf = map(np.array, zip(*track))       # 시간, 특징값 40개, 쓸 수 있나, Confidence
     if times[-1] - times[0] < 1.0 or round(conf.mean(), 3) < 0.4:   # 1초도 안 보였거나, 관절이 흐릿함(의자·가방)
         return []
@@ -238,7 +243,7 @@ def window_probs(track, models):
         starts = [times[0]]
     else:
         starts = [*np.arange(times[0], times[-1] - WINDOW, STRIDE), times[-1] - WINDOW]
-    probs = []
+    sequences = []
     for start in starts:                                        # 창마다
         inside = (times >= start - 1e-9) & (times <= start + WINDOW + 1e-9)   # 1e-9: 소수점 오차
         good = inside & usable
@@ -247,9 +252,13 @@ def window_probs(track, models):
         t, v = times[good], values[good]
         pos = (t - t[0]) / (t[-1] - t[0])                       # 창 안의 위치 0~1 → 30-step 으로 고르게 리샘플링
         # 0~1 을 30칸으로 나눈 자리마다, 특징값 40개를 앞뒤 Frame 값으로 채운다(보간) → (30, 40)
-        seq = np.stack([np.interp(np.linspace(0.0, 1.0, STEPS), pos, v[:, j]) for j in range(40)], 1)
-        probs.append(predict_proba(seq, models))
-    return probs
+        sequences.append(np.stack([np.interp(np.linspace(0.0, 1.0, STEPS), pos, v[:, j]) for j in range(40)], 1))
+    return sequences
+
+
+def window_probs(track, models):
+    """한 사람 → 창마다 17동작 확률 목록 (판단할 수 없으면 빈 목록)"""
+    return [predict_proba(seq, models) for seq in window_sequences(track)]
 
 
 def predict_person(track, models):

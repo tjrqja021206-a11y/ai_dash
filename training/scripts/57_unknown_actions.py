@@ -25,7 +25,7 @@ from __future__ import annotations
 #
 # 사용
 #   python scripts/57_unknown_actions.py train rf 0      ← 구성 모델 하나, 묶음 하나 (0~4)
-#   python scripts/57_unknown_actions.py report rf+tcn   → reports/model_upgrade/unknown_actions.csv, unknown_decision.json
+#   python scripts/57_unknown_actions.py report rf       → reports/model_upgrade/unknown_rf.csv, unknown_rf.json
 
 import importlib.util
 import json
@@ -156,16 +156,34 @@ def report(components):
         table[f"{arm}_uncertain"] = rejected | (conf < 0.8)
 
     m56.OUT.mkdir(parents=True, exist_ok=True)
-    table.to_csv(m56.OUT / "unknown_actions.csv", index=False)
+    name = "unknown_" + "_".join(components)
+    table.to_csv(m56.OUT / f"{name}.csv", index=False)
+
+    def by_condition(arm):
+        ok = table[f"{arm}_answer"] == table["action"]
+        return {c: round(float(ok[table["condition"] == c].mean()), 4) for c in m56.CONDITIONS}
 
     def accuracy(arm):
         ok = table[f"{arm}_answer"] == table["action"]
         return float(np.mean([ok[table["condition"] == c].mean() for c in m56.CONDITIONS]))
 
+    def certain_accuracy(arm):
+        sure = table[known & ~table[f"{arm}_uncertain"].to_numpy()]
+        return round(float((sure[f"{arm}_answer"] == sure["action"]).mean()), 4)
+
+    def calibration_error(arm):
+        """17개 동작에서, OTHER로 거르지 않은 답의 신뢰도 오차"""
+        rows = table[known & (table[f"{arm}_answer"] != OTHER).to_numpy()]
+        return round(float(calib.ece(rows[f"{arm}_confidence"].to_numpy(),
+                                     (rows[f"{arm}_answer"] == rows["action"]).to_numpy().astype(int))), 4)
+
     part = {c: table[table["condition"] == c] for c in ("unknown", "sit_stand", "standing")}
     values = {
         "components": components,
         "known_accuracy": {a: round(accuracy(a), 4) for a in proba},
+        "known_accuracy_by_condition": {a: by_condition(a) for a in proba},
+        "known_certain_accuracy": {a: certain_accuracy(a) for a in proba},
+        "known_ece": {a: calibration_error(a) for a in proba},
         "known_uncertain": {a: round(float(table.loc[known, f"{a}_uncertain"].mean()), 4) for a in proba},
         "known_answered_other": round(float((table.loc[known, "other_answer"] == OTHER).mean()), 4),
         **{f"{c}_uncertain": {a: f"{int(t[f'{a}_uncertain'].sum())}/{len(t)}" for a in proba} for c, t in part.items()},
@@ -180,7 +198,7 @@ def report(components):
         "4_sit_stand_OTHER_절반_이하": (part["sit_stand"]["other_answer"] == OTHER).mean() <= 0.5,
     }
     decision = {**values, "checks": {k: bool(v) for k, v in checks.items()}, "adopt": bool(all(checks.values()))}
-    (m56.OUT / "unknown_decision.json").write_text(json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8")
+    (m56.OUT / f"{name}.json").write_text(json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8")
     for c, t in part.items():
         if c != "standing":
             print(t[["kind", "clip", "base_answer", "base_confidence", "base_uncertain",

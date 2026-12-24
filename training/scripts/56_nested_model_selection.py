@@ -50,6 +50,7 @@ _argv, sys.argv = sys.argv, [sys.argv[0]]
 spec.loader.exec_module(fps54)
 sys.argv = _argv
 aug51 = fps54.aug51
+sys.path.append(str(fps54.ROOT / "src"))                 # tcn_input, sequence_model
 
 OUT = fps54.ROOT / "reports" / "model_upgrade"
 CACHE = fps54.ROOT / "artifacts" / "folds" / "nested"
@@ -130,7 +131,7 @@ def fit_et(tracks, pool, seed):
 
 
 def make_sequence(item):
-    from services.sequence_model import sequence
+    from tcn_input import sequence
 
     return sequence(item["times"], item["points"])
 
@@ -147,7 +148,7 @@ def train_net(x, m, y, seed):
     import torch
     from torch import nn
 
-    from services.sequence_model import TCN
+    from sequence_model import TCN
 
     torch.manual_seed(seed)
     model = TCN(classes=len(LABELS)).to(x.device)

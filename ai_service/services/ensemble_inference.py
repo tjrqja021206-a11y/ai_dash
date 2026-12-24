@@ -20,6 +20,7 @@ class EnsembleInferenceService(ActionInferenceService):
     """영상 한 건의 처리 순서(analyze_video)는 물려받고, 관절 추출과 판단만 바꿉니다."""
 
     engine = "pytorch"
+    version = "team-ensemble"
 
     def __init__(self, bundle: ModelBundle):
         self.bundle = bundle
@@ -34,7 +35,7 @@ class EnsembleInferenceService(ActionInferenceService):
     def summary(self) -> dict:
         return {
             "model_type": "ExtraTrees + 1D-CNN ensemble",
-            "condition": "team ensemble",
+            "version": self.version,
             "classes": [{"action_id": c, **self.bundle.actions[c]} for c in self.models["ids"]],
             "window_sec": ensemble_model.WINDOW,
             "stride_sec": ensemble_model.STRIDE,
@@ -95,6 +96,7 @@ class EnsembleInferenceService(ActionInferenceService):
             "calibrated": False,
             "is_uncertain": uncertain,
             "uncertain_reason": "low_confidence" if uncertain else None,
+            "other_probability": None,
             "top3": top3,
             "window_count": len(windows),
             "trimmed_static_sec": 0.0,

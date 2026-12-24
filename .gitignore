@@ -29,3 +29,5 @@ training/artifacts/motion_capture_aug/*.joblib
 training/artifacts/folds/
 # Docker 이미지를 만들 때 생성 (ai_service/scripts/export_openvino.py)
 ai_service/models/*_openvino_model/
+# 56~58번 최종 학습 결과 (확인한 뒤 ai_service/models/로 복사)
+training/artifacts/final/

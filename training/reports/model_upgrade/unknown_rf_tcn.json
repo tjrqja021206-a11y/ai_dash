@@ -1,0 +1,57 @@
+{
+  "components": [
+    "rf",
+    "tcn"
+  ],
+  "known_accuracy": {
+    "base": 0.9137,
+    "other": 0.9105
+  },
+  "known_accuracy_by_condition": {
+    "base": {
+      "video": 0.9216,
+      "webcam15": 0.9098,
+      "webcam60": 0.9098
+    },
+    "other": {
+      "video": 0.9137,
+      "webcam15": 0.9098,
+      "webcam60": 0.9078
+    }
+  },
+  "known_certain_accuracy": {
+    "base": 0.9606,
+    "other": 0.963
+  },
+  "known_ece": {
+    "base": 0.0204,
+    "other": 0.0131
+  },
+  "known_uncertain": {
+    "base": 0.1639,
+    "other": 0.1514
+  },
+  "known_answered_other": 0.0118,
+  "unknown_uncertain": {
+    "base": "4/15",
+    "other": "9/15"
+  },
+  "sit_stand_uncertain": {
+    "base": "10/15",
+    "other": "12/15"
+  },
+  "standing_uncertain": {
+    "base": "37/45",
+    "other": "45/45"
+  },
+  "unknown_answered_other": "9/15",
+  "sit_stand_answered_other": "12/15",
+  "standing_answered_other": "45/45",
+  "checks": {
+    "1_17개_정확도_1%p_넘게_떨어지지_않음": true,
+    "2_17개인데_OTHER_3%_이하": true,
+    "3_모르는_동작_절반_이상이고_두_배_이상": true,
+    "4_sit_stand_OTHER_절반_이하": false
+  },
+  "adopt": false
+}

@@ -7,6 +7,7 @@ clip_vectors()·run_fold()와 같은 순서로 계산합니다.
   2. 2초 창을 0.25초 간격으로 잘라 창마다 5가지 통계(175차원) → 창 모델 확률
   3. 트랙 전체 요약(503차원) → Clip 모델 확률
   4. hybrid 확률 = (창 확률 평균 + Clip 확률) / 2  → 가장 큰 동작이 예측값
+     모델이 '그 밖의 동작'까지 배웠고 그 확률이 가장 크면 → 학습하지 않은 동작(판단 불확실)
 """
 
 from __future__ import annotations
@@ -98,6 +99,10 @@ class ActionInferenceService:
             "min_frames": self.min_valid,
         }
 
+    @property
+    def version(self) -> str:
+        return self.bundle.version
+
     def summary(self) -> dict:
         return self.bundle.summary()
 
@@ -161,6 +166,16 @@ class ActionInferenceService:
                 else:
                     trimmed_sec = 0.0
 
+        # '그 밖의 동작'까지 배운 모델: 그 칸이 1등이면 17개에 없는 동작으로 보고,
+        # 나머지 17개는 합이 1이 되게 되돌려 이전과 같은 방법으로 순위와 신뢰도를 계산
+        other_probability = None
+        if self.bundle.rejects_unknown:
+            other_probability, proba = float(proba[-1]), proba[:-1]
+            unknown = other_probability > proba.max()
+            proba = proba / max(proba.sum(), 1e-9)
+        else:
+            unknown = False
+
         classes = self.bundle.classes
         order = np.argsort(proba)[::-1]
         best = classes[order[0]]
@@ -169,7 +184,11 @@ class ActionInferenceService:
         #              없으면 모델 1위 확률
         confidence = calibrated_confidence(proba, self.bundle.calibration)
         keypoint_conf = float(np.mean(track.confidences))
-        if confidence < self.uncertain:
+        if unknown:
+            uncertain_reason = "unknown_action"
+            # 17개 중에 답이 있다는 가정으로 낸 값이라, 실제로 그럴 확률을 곱해 낮춤
+            confidence *= 1 - other_probability
+        elif confidence < self.uncertain:
             uncertain_reason = "low_confidence"
         elif keypoint_conf < self.min_keypoint_conf:
             uncertain_reason = "low_input_quality"
@@ -186,6 +205,7 @@ class ActionInferenceService:
             "calibrated": self.bundle.calibration is not None,
             "is_uncertain": uncertain_reason is not None,
             "uncertain_reason": uncertain_reason,
+            "other_probability": None if other_probability is None else round(other_probability, 4),
             "top3": [
                 {
                     "action_id": classes[i],
@@ -259,6 +279,7 @@ class ActionInferenceService:
         return {
             "status": status,
             "message": message,
+            "model_version": self.version,
             "video": {**meta.as_dict(), "frames_read": frames_read},
             "predictions": predictions,
             "skipped_track_ids": skipped,

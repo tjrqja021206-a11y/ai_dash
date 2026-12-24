@@ -61,6 +61,8 @@ def _lookup(track: TrackData, max_back: int) -> dict[int, np.ndarray]:
 def _label(track_id: int, prediction: dict | None) -> str:
     if prediction is None:
         return f"ID{track_id}"
+    if prediction.get("uncertain_reason") == "unknown_action":
+        return f"ID{track_id} unknown action"
     mark = "?" if prediction["is_uncertain"] else ""
     return (
         f"ID{track_id} {prediction['action_id']} {prediction['action_label']}"
