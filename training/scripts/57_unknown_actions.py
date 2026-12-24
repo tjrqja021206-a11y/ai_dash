@@ -58,11 +58,12 @@ KNOWN = list(m56.LABELS)
 CLASSES = [*KNOWN, OTHER]
 OTHER_COPIES = 20              # 여러 동작이 섞인 칸이라 다른 동작의 두세 배가 되게 함
 CACHE = m56.CACHE.parent / "unknown"
+OTHER_ROOT = m56.fps54.ROOT / "data" / "day05" / "keypoints"
 
 
 def load_other(kind):
     items = []
-    for path in sorted((m56.fps54.ROOT / "data/day05/keypoints").glob(f"S0*/{kind}/*.csv")):
+    for path in sorted(OTHER_ROOT.glob(f"S0*/{kind}/*.csv")):
         item = aug51.load_track(path)
         # 17개 동작을 찍은 사람과 번호가 겹쳐 P로 구분 (같은 사람인지는 기록이 없음)
         items.append({**item, "action": OTHER, "kind": kind, "name": f"{kind}_{item['subject']}",

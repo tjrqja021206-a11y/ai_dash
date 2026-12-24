@@ -28,7 +28,10 @@
 </div>
 
 <section class="card">
-  <h2>모델 버전별 결과</h2>
+  <div class="card-head">
+    <h2>모델 버전별 결과</h2>
+    <a href="{% url 'analyses:feedback-csv' %}">확인된 결과 내려받기 (CSV) ↓</a>
+  </div>
   <p class="help">정답률은 사용자가 결과 화면에서 실제 동작을 확인해 준 예측만으로 계산합니다. 확인 수가 적으면 참고만 하세요.</p>
   <div class="table-wrap">
     <table class="table">
@@ -50,6 +53,20 @@
       </tbody>
     </table>
   </div>
+  {% if frequent_mistakes %}
+  <h2 class="chart-title">자주 틀리는 동작</h2>
+  <p class="help">사용자가 틀렸다고 알려 준 결과입니다. 여기에 자주 나오는 동작부터 더 촬영하면 됩니다.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>모델의 답</th><th>실제 동작</th><th class="num">횟수</th></tr></thead>
+      <tbody>
+      {% for row in frequent_mistakes %}
+        <tr><td>{{ row.predicted }}</td><td>{{ row.actual }}</td><td class="num">{{ row.count }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 </section>
 
 <section class="card">

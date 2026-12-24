@@ -22,6 +22,9 @@ from src.motion_capture_features import valid_keypoints
 from src.pose_utils import COCO_KEYPOINT_NAMES
 
 
+GPU_BATCH = 8      # 한 번에 GPU로 보내는 프레임 수
+
+
 class VideoReadError(Exception):
     """영상 파일을 열 수 없거나 프레임이 없을 때."""
 
@@ -128,6 +131,8 @@ class PosePipeline:
         self.model, self.engine = load_pose_model(
             pose_model_path, self.device, int(project.get("image_size", 640))
         )
+        # GPU는 한 장씩 보내면 계산보다 주고받는 시간이 길어 묶어서 보냄. CPU는 묶어도 빨라지지 않아 한 장씩
+        self.batch = 1 if self.device == "cpu" else GPU_BATCH
         # YOLO Tracker 상태는 모델 객체에 붙으므로 동시에 두 영상을 처리하지 않게 잠급니다.
         self._lock = threading.Lock()
 
@@ -162,50 +167,64 @@ class PosePipeline:
     def _track_frames(self, path: Path, meta: VideoMeta) -> tuple[dict[int, TrackData], int]:
         min_box_h = float(self.project.get("min_box_height_ratio", 0.0)) * meta.height
         tracks: dict[int, TrackData] = {}
-        frames = 0
-        conf_threshold = float(self.project.get("person_confidence", 0.25))
-        image_size = int(self.project.get("image_size", 640))
+        counted = 0
         stride = self.frame_stride(meta.fps)
+
+        def batches():
+            nonlocal counted
+            batch = []
+            for index, frame in prefetch_frames(path, stride):
+                counted += 1
+                if frame is None:
+                    continue  # stride로 건너뛴 프레임
+                batch.append((index, frame))
+                if len(batch) == self.batch:
+                    yield batch
+                    batch = []
+            if batch:
+                yield batch
+
         first = True
-        for index, frame in prefetch_frames(path, stride):
-            frames += 1
-            if frame is None:
-                continue  # stride로 건너뛴 프레임
-            metrics.FRAMES.inc()
-            # 첫 프레임만 persist=False → 요청마다 Tracker를 새로 만들어
+        for batch in batches():
+            metrics.FRAMES.inc(len(batch))
+            # 첫 묶음만 persist=False → 요청마다 Tracker를 새로 만들어
             # 이전 영상의 Track ID가 섞이지 않고, 이후 프레임은 같은 Tracker를 이어 씁니다.
-            result = self.model.track(
-                frame,
+            # 묶어서 보내도 관절만 한꺼번에 찾고, 추적은 프레임 순서대로 한 장씩 합니다.
+            results = self.model.track(
+                [frame for _, frame in batch],
                 persist=not first,
                 tracker=self.tracker,
-                conf=conf_threshold,
-                imgsz=image_size,
+                conf=float(self.project.get("person_confidence", 0.25)),
+                imgsz=int(self.project.get("image_size", 640)),
                 device=self.device,
                 verbose=False,
-            )[0]
+            )
             first = False
-            boxes, kps = result.boxes, result.keypoints
-            if boxes is None or kps is None or boxes.id is None:
-                continue
-            t = index / meta.fps
-            ids = boxes.id.int().cpu().tolist()
-            xyxy = boxes.xyxy.cpu().numpy()
-            xy = kps.xy.cpu().numpy()
-            conf = kps.conf.cpu().numpy() if kps.conf is not None else None
-            for i, track_id in enumerate(ids):
-                if xyxy[i, 3] - xyxy[i, 1] < min_box_h:
-                    continue  # 너무 작은(멀리 있는) 사람은 무시
-                points = valid_keypoints(xy[i])
-                if points is None:
-                    continue  # 어깨·엉덩이가 안 보이면 Feature를 만들 수 없음
-                track = tracks.setdefault(track_id, TrackData(track_id))
-                track.frame_indices.append(index)
-                track.times.append(t)
-                track.keypoints.append(points)
-                track.confidences.append(
-                    float(conf[i].mean()) if conf is not None else 0.0
-                )
-        return tracks, frames
+            for (index, _), result in zip(batch, results, strict=True):
+                self._add_people(tracks, result, index, index / meta.fps, min_box_h)
+        return tracks, counted
+
+    @staticmethod
+    def _add_people(tracks: dict[int, TrackData], result, index: int, t: float, min_box_h: float):
+        """한 프레임에서 찾은 사람들의 관절을 사람별 기록에 더합니다."""
+        boxes, kps = result.boxes, result.keypoints
+        if boxes is None or kps is None or boxes.id is None:
+            return
+        ids = boxes.id.int().cpu().tolist()
+        xyxy = boxes.xyxy.cpu().numpy()
+        xy = kps.xy.cpu().numpy()
+        conf = kps.conf.cpu().numpy() if kps.conf is not None else None
+        for i, track_id in enumerate(ids):
+            if xyxy[i, 3] - xyxy[i, 1] < min_box_h:
+                continue  # 너무 작은(멀리 있는) 사람은 무시
+            points = valid_keypoints(xy[i])
+            if points is None:
+                continue  # 어깨·엉덩이가 안 보이면 Feature를 만들 수 없음
+            track = tracks.setdefault(track_id, TrackData(track_id))
+            track.frame_indices.append(index)
+            track.times.append(t)
+            track.keypoints.append(points)
+            track.confidences.append(float(conf[i].mean()) if conf is not None else 0.0)
 
 
 def resample_track(track: TrackData, fps: float, max_gap: float) -> pd.DataFrame:
