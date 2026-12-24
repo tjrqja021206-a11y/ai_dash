@@ -1,11 +1,14 @@
 """모델 버전 기록과 실제 동작 확인(피드백) 시험"""
 
+import csv
+import io
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from .models import AnalysisJob, PersonPrediction
-from .page_views import model_quality
+from .page_views import frequent_mistakes, model_quality
 from .tasks import _save_result
 from .tests import FAKE_RESULT
 
@@ -80,6 +83,28 @@ class FeedbackTests(TestCase):
         actions = page.context["chart_data"]["actions"]
         counts = dict(zip(actions["labels"], actions["values"]))
         self.assertEqual((counts["A003 앞차기"], counts["A007 바닥에 앉기"], counts["17개에 없는 동작"]), (1, 0, 1))
+
+    def test_frequent_mistakes_are_counted_in_order(self):
+        self.make_job("v2", [("A001", "NONE"), ("A001", "NONE"), ("A005", "A004"), ("A005", "A005"), ("A005", "")])
+        self.assertEqual(
+            [(row["predicted"], row["actual"], row["count"]) for row in frequent_mistakes()],
+            [("키오스크 두드리기", "17개에 없는 동작", 2), ("밀치기", "잡고 흔들기", 1)],
+        )
+
+    def test_confirmed_results_can_be_downloaded_by_staff_only(self):
+        self.assertEqual(self.send("NONE").status_code, 200)
+        self.job.predictions.filter(track_id=2).update(uncertain_reason="unknown_action")
+        self.make_job("v3", [("A001", "")])                      # 확인하지 않은 결과는 넣지 않음
+        self.client.force_login(self.alice)
+        self.assertEqual(self.client.get("/dashboard/feedback.csv").status_code, 302)
+
+        self.client.force_login(User.objects.create_user("boss", password="pw-boss-123", is_staff=True))
+        response = self.client.get("/dashboard/feedback.csv")
+        text = response.content.decode("utf-8-sig")
+        rows = list(csv.DictReader(io.StringIO(text)))
+        self.assertEqual([(r["predicted"], r["actual"], r["correct"]) for r in rows],
+                         [("A003", "A003", "1"), ("NONE", "NONE", "1")])
+        self.assertNotIn("alice", text)
 
     def test_model_version_is_saved_with_result(self):
         job = AnalysisJob.objects.create(user=self.alice, input_type="UPLOAD", status="STARTED")

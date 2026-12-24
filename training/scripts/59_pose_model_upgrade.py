@@ -16,16 +16,13 @@ from __future__ import annotations
 #   F. CPU 분석 시간이 지금의 1.5배 이하
 #
 # 사용 (원본 영상은 저장소에 없음)
-#   python scripts/59_pose_model_upgrade.py extract yolo26n-pose.pt S01 --videos 영상폴더 --day05 영상폴더
+#   python scripts/59_pose_model_upgrade.py extract S01 --videos 영상폴더 --day05 영상폴더 --weights yolo26n-pose.pt yolo26s-pose.pt
 #   python scripts/59_pose_model_upgrade.py train yolo26n-pose 0      ← 0~4
 #   python scripts/59_pose_model_upgrade.py report                    → reports/pose_upgrade/
 
 import argparse
-import contextlib
 import importlib.util
-import io
 import json
-import shutil
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -49,36 +46,67 @@ def _script(name, file):
     return module
 
 
-def extract(weights, subject, videos, day05):
-    """46번과 같은 함수·같은 설정으로 관절 CSV를 만듦. 달라지는 것은 모델뿐"""
+def extract(subject, videos, day05, weights):
+    """46번과 같은 설정과 CSV 형식으로 관절을 다시 뽑음. 영상을 푸는 시간이 길어 한 번 풀어 모든 모델이 같이 씀"""
+    import cv2
     from ultralytics import YOLO
 
     sys.path.insert(0, str(ROOT))
     e46 = _script("e46", "46_extract_motion_capture_keypoints.py")
-    config, model = e46.load_config(), YOLO(weights)
+    e26, config = e46.extract26, e46.load_config()
     device = e46.resolve_device(config["device"])
-    out = WORK / Path(weights).stem
-    links = WORK / "videos"                             # process_clip은 ROOT 아래의 경로만 받음
-    for name, source in (("main", videos), ("day05", day05)):
-        links.mkdir(parents=True, exist_ok=True)
-        with contextlib.suppress(FileExistsError):
-            (links / name).symlink_to(Path(source).resolve())
+    models = {Path(w).stem: YOLO(w) for w in weights}
+    manifest = {name: [] for name in models}
 
-    rows = []
-    for clip in sorted((links / "main" / subject).glob("*.mp4")):
-        with contextlib.redirect_stdout(io.StringIO()):
-            item = e46.extract26.process_clip(model, clip, e46.load_action_map(), config, device, out / "main")
-        nested = ROOT / item["keypoint_csv"]
-        nested.replace(out / "main" / subject / nested.name)
-        rows.append(item)
-    for folder in (out / "main" / subject).iterdir():
-        if folder.is_dir():
-            shutil.rmtree(folder)                       # 비워진 동작별 폴더
-    pd.DataFrame(rows).to_csv(out / "main" / f"manifest_{subject}.csv", index=False, encoding="utf-8-sig")
-    for clip in sorted((links / "day05" / subject).glob("*.mp4")):
-        with contextlib.redirect_stdout(io.StringIO()):
-            e46.extract26.process_clip(model, clip, DAY05, config, device, out / "day05")
-    print(weights, subject, len(rows), "개", flush=True)
+    def frames(capture, size=32):
+        batch = []
+        while (read := capture.read())[0]:
+            batch.append(read[1])
+            if len(batch) == size:
+                yield batch
+                batch = []
+        if batch:
+            yield batch
+
+    def rows_of(result, width, height):
+        row = {"person_count": len(result.boxes), "selected_box_conf": "", "pose_detected": 0}
+        k = e26.select_person(result)
+        if k is not None:
+            xy, conf = result.keypoints.xy[k].cpu().numpy(), result.keypoints.conf[k].cpu().numpy()
+            row.update(selected_box_conf=round(float(result.boxes.conf[k]), 4), pose_detected=1)
+            for name, (x, y), c in zip(e26.COCO_KEYPOINT_NAMES, xy, conf):
+                row.update({f"{name}_x_px": round(float(x), 3), f"{name}_y_px": round(float(y), 3),
+                            f"{name}_x_norm": round(float(x) / width, 6), f"{name}_y_norm": round(float(y) / height, 6),
+                            f"{name}_conf": round(float(c), 4)})
+        return row
+
+    clips = [("main", c, "") for c in sorted((Path(videos) / subject).glob("*.mp4"))]
+    clips += [("day05", c, DAY05[c.stem.split("_")[1]]) for c in sorted((Path(day05) / subject).glob("*.mp4"))]
+    for part, clip, folder in clips:
+        capture = cv2.VideoCapture(str(clip))
+        fps, width, height = (capture.get(k) for k in (cv2.CAP_PROP_FPS, cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT))
+        rows = {name: [] for name in models}
+        for batch in frames(capture):
+            for name, model in models.items():
+                for result in model.predict(batch, imgsz=config["image_size"], conf=config["person_confidence"],
+                                            device=device, batch=len(batch), verbose=False):
+                    n = len(rows[name])
+                    rows[name].append({"clip_id": clip.stem, "frame_id": n, "time_sec": round(n / fps, 4),
+                                       **rows_of(result, width, height)})
+        capture.release()
+        for name in models:
+            target = WORK / name / part / subject / folder / f"{clip.stem}.csv"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            columns = ["clip_id", "frame_id", "time_sec", "person_count", "selected_box_conf", "pose_detected",
+                       *e26.build_keypoint_columns()]
+            pd.DataFrame(rows[name]).reindex(columns=columns).to_csv(target, index=False, encoding="utf-8-sig")
+            if part == "main":
+                found = sum(r["pose_detected"] for r in rows[name])
+                manifest[name].append({"clip_id": clip.stem, "width": int(width), "height": int(height),
+                                       "fps": round(fps, 3), "read_frames": len(rows[name]), "pose_detected_frames": found})
+    for name in models:
+        pd.DataFrame(manifest[name]).to_csv(WORK / name / "main" / f"manifest_{subject}.csv", index=False, encoding="utf-8-sig")
+    print(subject, len(clips), "개", flush=True)
 
 
 def use(name):
@@ -181,15 +209,16 @@ def report():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["extract", "train", "report"])
-    parser.add_argument("model", nargs="?")
-    parser.add_argument("part", nargs="?", help="extract는 사람(S01), train은 묶음 번호(0~4)")
+    parser.add_argument("name", nargs="?", help="extract는 사람(S01), train은 모델")
+    parser.add_argument("fold", nargs="?", type=int)
+    parser.add_argument("--weights", nargs="+")
     parser.add_argument("--videos")
     parser.add_argument("--day05")
     args = parser.parse_args()
     sys.argv = sys.argv[:1]                               # 불러오는 스크립트들이 이 명령을 읽지 않게 함
     if args.command == "extract":
-        extract(args.model, args.part, args.videos, args.day05)
+        extract(args.name, args.videos, args.day05, args.weights)
     elif args.command == "train":
-        train(args.model, int(args.part))
+        train(args.name, args.fold)
     else:
         report()

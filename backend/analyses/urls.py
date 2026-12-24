@@ -12,5 +12,6 @@ router.register("analyses", AnalysisJobViewSet, basename="analysis")
 urlpatterns = [
     path("analyses/", page_views.index, name="index"),
     path("dashboard/", page_views.dashboard, name="dashboard"),
+    path("dashboard/feedback.csv", page_views.feedback_csv, name="feedback-csv"),
     path("api/v1/", include(router.urls)),
 ]
