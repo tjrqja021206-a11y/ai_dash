@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 import queue
 import threading
 from collections.abc import Iterator
@@ -125,11 +126,14 @@ class PosePipeline:
         self.tracker = str(tracker_path)
         self.project = project
         self.device = self._device(project.get("device", "auto"))
-        self.model, self.engine = load_pose_model(
-            pose_model_path, self.device, int(project.get("image_size", 640))
-        )
-        # YOLO Tracker 상태는 모델 객체에 붙으므로 동시에 두 영상을 처리하지 않게 잠급니다.
-        self._lock = threading.Lock()
+        # YOLO Tracker 상태는 모델 객체에 붙어, 모델 하나는 한 번에 영상 하나만 처리합니다.
+        # POSE_WORKERS만큼 모델을 두고 영상마다 하나씩 빌려 씁니다. (GPU가 놀고 있을 때 늘리면 처리량이 늘어남)
+        self._models: queue.LifoQueue = queue.LifoQueue()
+        for _ in range(max(1, int(os.getenv("POSE_WORKERS") or 1))):
+            model, self.engine = load_pose_model(
+                pose_model_path, self.device, int(project.get("image_size", 640))
+            )
+            self._models.put(model)
 
     @staticmethod
     def _device(requested: str):
@@ -152,14 +156,14 @@ class PosePipeline:
     def extract_tracks(self, path: Path, meta: VideoMeta) -> tuple[dict[int, TrackData], int]:
         """Track ID별 관절 시계열과 실제로 읽은 프레임 수를 반환합니다."""
         with metrics.stage("wait"):  # 앞 영상이 끝날 때까지 기다린 시간
-            self._lock.acquire()
+            model = self._models.get()
         try:
             with metrics.stage("pose"):
-                return self._track_frames(path, meta)
+                return self._track_frames(model, path, meta)
         finally:
-            self._lock.release()
+            self._models.put(model)
 
-    def _track_frames(self, path: Path, meta: VideoMeta) -> tuple[dict[int, TrackData], int]:
+    def _track_frames(self, model, path: Path, meta: VideoMeta) -> tuple[dict[int, TrackData], int]:
         min_box_h = float(self.project.get("min_box_height_ratio", 0.0)) * meta.height
         tracks: dict[int, TrackData] = {}
         frames = 0
@@ -174,7 +178,7 @@ class PosePipeline:
             metrics.FRAMES.inc()
             # 첫 프레임만 persist=False → 요청마다 Tracker를 새로 만들어
             # 이전 영상의 Track ID가 섞이지 않고, 이후 프레임은 같은 Tracker를 이어 씁니다.
-            result = self.model.track(
+            result = model.track(
                 frame,
                 persist=not first,
                 tracker=self.tracker,

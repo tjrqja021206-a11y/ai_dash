@@ -8,6 +8,8 @@ services:
       args:
         TORCH_INDEX: cu132
     image: vision_action_ai_gpu
+    environment:
+      POSE_WORKERS: ${POSE_WORKERS:-2}
     deploy:
       resources:
         reservations:
@@ -15,3 +17,6 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+
+  celery:                      # GPU가 놀지 않게 동시에 처리하는 영상 수도 늘림
+    command: celery -A config worker -l info --concurrency=${CELERY_CONCURRENCY:-4}
