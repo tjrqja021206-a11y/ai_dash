@@ -128,7 +128,7 @@ def dashboard(request):
 @login_required
 @user_passes_test(_is_staff, login_url="login")
 def feedback_csv(request):
-    """실제 동작이 확인된 결과를 재학습 자료로 내려받음. 누가 올렸는지는 넣지 않음"""
+    """실제 동작이 확인된 결과를 재학습 자료로 내려받음. 아이디는 넣지 않지만, 영상을 찾는 데 필요한 경로에 회원 번호가 남음"""
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="feedback.csv"'
     response["Cache-Control"] = "no-store"
