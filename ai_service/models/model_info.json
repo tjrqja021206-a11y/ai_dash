@@ -1,5 +1,5 @@
 {
-  "condition": "hybrid+aug(fps+pad+speed:6:0.7)",
+  "condition": "hybrid + 그 밖의 동작",
   "feature": "hybrid",
   "window_feature": "robust2",
   "clip_model": "clip_model.joblib",
@@ -14,7 +14,6 @@
     "S04",
     "S05"
   ],
-  "train_windows": 4663,
   "classes": [
     "A001",
     "A002",
@@ -34,8 +33,16 @@
     "A016",
     "A017"
   ],
-  "person_clip_acc": 0.906,
   "augmentation": "fps+pad+speed:6:0.7",
-  "train_tracks": 1785,
-  "trained_with": "scripts/51_train_augmented_motion_model.py (서비스와 같은 59.88fps 보간 경로)"
+  "trained_with": "training/scripts/58_train_final_model.py",
+  "version": "hybrid+other-2026.12",
+  "other_class": "OTHER",
+  "other_training": [
+    "bend_return",
+    "drink_return",
+    "leg_raise_lower",
+    "walk_turn_walk",
+    "wave",
+    "standing"
+  ]
 }

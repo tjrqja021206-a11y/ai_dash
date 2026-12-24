@@ -17,6 +17,7 @@
   const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR") : "-");
   const STATUS_TEXT = { PENDING: "대기", STARTED: "처리 중", SUCCESS: "완료", FAILURE: "실패" };
   const LOW_KEYPOINT = 0.6;
+  const REASON = { low_confidence: "비슷한 동작이 여럿", low_input_quality: "입력 품질", unknown_action: "학습하지 않은 동작" };
   // A001~A017 → 한글 동작 이름 (템플릿이 넘겨 준 [id, label, name] 목록)
   const ACTIONS = JSON.parse(document.getElementById("actions-data").textContent);
   const NAME_BY_ID = Object.fromEntries(ACTIONS.map(([id, , name]) => [id, name]));
@@ -264,6 +265,7 @@
       job.video_duration_sec != null ? `영상 <b>${job.video_duration_sec}초</b> · ${job.video_fps}fps` : null,
       job.processing_ms != null ? `AI 처리 <b>${(job.processing_ms / 1000).toFixed(1)}초</b>` : null,
       job.total_seconds != null ? `요청~완료 <b>${job.total_seconds}초</b>` : null,
+      job.model_version ? `모델 <b>${esc(job.model_version)}</b>` : null,
     ].filter(Boolean);
     if (facts.length) html += `<div class="facts">${facts.map((f) => `<span class="chip">${f}</span>`).join("")}</div>`;
     if (job.overlay_url) {
@@ -284,10 +286,11 @@
     const pct = Math.round(p.confidence * 100);
     // 보정 전 원래 확률 (17개 동작에 나눈 몫) — 다른 후보 점수와 같은 기준
     const modelPct = p.top3 && p.top3.length ? Math.round(p.top3[0].probability * 100) : null;
+    const unknown = p.uncertain_reason === "unknown_action";
     const lowKp = p.mean_keypoint_conf != null && p.mean_keypoint_conf < LOW_KEYPOINT;
-    const matches = job.expected_action ? (job.expected_action === p.action_id) : null;
+    const matches = job.expected_action && !unknown ? (job.expected_action === p.action_id) : null;
     const badges = [
-      p.is_uncertain ? `<span class="badge warn">${lowKp && pct >= 80 ? "판단 불확실 · 입력 품질" : "판단 불확실"}</span>` : `<span class="badge s-SUCCESS">판단 확실</span>`,
+      p.is_uncertain ? `<span class="badge warn">판단 불확실${REASON[p.uncertain_reason] ? " · " + REASON[p.uncertain_reason] : ""}</span>` : `<span class="badge s-SUCCESS">판단 확실</span>`,
       matches === true ? `<span class="badge soft">수행하려던 동작과 일치</span>` : "",
       matches === false ? `<span class="badge soft">수행하려던 동작과 다름</span>` : "",
     ].join("");
@@ -296,8 +299,10 @@
     return `<article class="person-card ${p.is_uncertain ? "uncertain" : ""}">
       <div class="pc-top"><span class="pc-track">사람 #${p.track_id}</span><span class="pc-badges">${badges}</span></div>
       <div class="pc-main">
-        <div class="pc-action"><strong>${esc(p.action_name)}</strong><small>${esc(p.action_id)} · ${esc(p.action_label)}</small></div>
-        <div class="pc-conf"><b>${pct}%</b><span>정답 가능성</span>${modelPct != null ? `<small>모델 점수 ${modelPct}%</small>` : ""}</div>
+        <div class="pc-action">${unknown
+          ? `<strong>17개에 없는 동작</strong><small>그중 가장 비슷한 동작은 ${esc(p.action_id)} ${esc(p.action_name)}</small>`
+          : `<strong>${esc(p.action_name)}</strong><small>${esc(p.action_id)} · ${esc(p.action_label)}</small>`}</div>
+        <div class="pc-conf"><b>${pct}%</b><span>${unknown ? esc(p.action_name) + "일 가능성" : "정답 가능성"}</span>${!unknown && modelPct != null ? `<small>모델 점수 ${modelPct}%</small>` : ""}</div>
       </div>
       <div class="conf-bar"><span style="width:${pct}%"></span></div>
       ${alts ? `<div class="pc-alt">다른 후보 (모델 점수) ${alts}</div>` : ""}
@@ -306,8 +311,57 @@
         <div><dt>보인 시간</dt><dd>${p.duration_sec}초</dd></div>
         <div><dt>분석 구간</dt><dd>${p.window_count}개</dd></div>
       </dl>
+      ${feedbackForm(p)}
     </article>`;
   }
+
+  // 실제 동작 확인: 맞으면 버튼 한 번, 틀리면 실제 동작을 고름
+  function feedbackForm(p) {
+    const answer = p.feedback_action;
+    // "17개에 없는 동작"이라고 답한 카드에서 "맞아요"는 그 답이 맞다는 뜻
+    const predicted = p.uncertain_reason === "unknown_action" ? "NONE" : p.action_id;
+    const options = ACTIONS.filter(([id]) => id !== predicted).map(([id, , name]) =>
+      `<option value="${esc(id)}" ${answer === id ? "selected" : ""}>${esc(id)} ${esc(name)}</option>`).join("");
+    const wrong = answer && answer !== predicted;
+    return `<div class="pc-feedback" data-track="${p.track_id}" data-predicted="${esc(predicted)}">
+      <span>이 결과가 맞나요?</span>
+      <button type="button" class="fb-ok" aria-pressed="${answer === predicted}">맞아요</button>
+      <select class="fb-other" aria-label="사람 #${p.track_id}의 실제 동작">
+        <option value="" ${wrong ? "" : "selected"}>아니요, 실제로는…</option>${options}
+        ${predicted === "NONE" ? "" : `<option value="NONE" ${answer === "NONE" ? "selected" : ""}>17개에 없는 동작</option>`}
+      </select>
+      <small role="status">${answer ? "확인 고맙습니다" : ""}</small>
+    </div>`;
+  }
+
+  async function sendFeedback(box, action) {
+    const note = box.querySelector("[role=status]");
+    note.textContent = "저장 중…";
+    try {
+      const res = await fetch(`${API}${currentJob}/people/${box.dataset.track}/feedback/`, {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() },
+        body: JSON.stringify({ feedback_action: action }),
+      });
+      if (!res.ok) throw new Error();
+      const saved = (await res.json()).feedback_action;
+      const right = saved === box.dataset.predicted;
+      box.querySelector(".fb-ok").setAttribute("aria-pressed", String(right));
+      box.querySelector(".fb-other").value = saved && !right ? saved : "";
+      note.textContent = saved ? "확인 고맙습니다" : "확인을 취소했습니다";
+    } catch {
+      note.textContent = "저장하지 못했습니다. 다시 시도해 주세요.";
+    }
+  }
+  resultEl.addEventListener("click", (event) => {
+    const button = event.target.closest(".fb-ok");
+    if (!button) return;
+    const box = button.closest(".pc-feedback");
+    sendFeedback(box, button.getAttribute("aria-pressed") === "true" ? "" : box.dataset.predicted);
+  });
+  resultEl.addEventListener("change", (event) => {
+    if (event.target.matches(".fb-other")) sendFeedback(event.target.closest(".pc-feedback"), event.target.value);
+  });
 
   // ---------- 최근 이력 ----------
   async function loadHistory() {
@@ -318,6 +372,7 @@
     if (!results.length) { tbody.innerHTML = `<tr><td colspan="9" class="muted">아직 분석 기록이 없습니다.</td></tr>`; return; }
     tbody.innerHTML = results.map((job) => {
       const preds = job.predictions.map((p) =>
+        p.uncertain_reason === "unknown_action" ? "17개에 없는 동작 <small>불확실</small>" :
         `${esc(actionName(p.action_id, p.action_label))} <b>${Math.round(p.confidence * 100)}%</b>${p.is_uncertain ? ' <small>불확실</small>' : ""}`
       ).join("<br>") || '<span class="muted">-</span>';
       return `<tr data-row="${job.id}">

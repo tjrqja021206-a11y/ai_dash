@@ -39,6 +39,8 @@ def stage(name: str):
 
 def record_predictions(predictions: list[dict]) -> None:
     for p in predictions:
-        PREDICTIONS.labels(p["action_id"], "no" if p["is_uncertain"] else "yes").inc()
+        # 학습하지 않은 동작은 '가장 비슷한 동작'으로 세지 않음
+        action = "other" if p.get("uncertain_reason") == "unknown_action" else p["action_id"]
+        PREDICTIONS.labels(action, "no" if p["is_uncertain"] else "yes").inc()
         CONFIDENCE.observe(p["confidence"])
         KEYPOINT.observe(p["mean_keypoint_conf"])

@@ -1,0 +1,16 @@
+{
+  "chosen_per_subject": {
+    "S01": "rf+tcn_view",
+    "S02": "rf+tcn_view",
+    "S03": "rf+et+tcn",
+    "S04": "rf+et+tcn_view",
+    "S05": "rf+et+tcn"
+  },
+  "checks": {
+    "A_차이의_95%_구간이_0보다_큼": true,
+    "B_네_명_이상에서_내려가지_않음": true,
+    "C_가장_못_맞히는_동작이_나빠지지_않음": false,
+    "D_보정_뒤_ECE_0.03_이하": true
+  },
+  "replace": false
+}

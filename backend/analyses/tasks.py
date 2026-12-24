@@ -146,6 +146,7 @@ def _save_result(job: AnalysisJob, result: dict) -> None:
             video_duration_sec=video.get("duration_sec"),
             video_fps=video.get("fps"),
             processing_ms=result.get("processing_ms"),
+            model_version=result.get("model_version", "")[:60],
             overlay_video=job.overlay_video.name or "",
             error_message="",
             completed_at=timezone.now(),
@@ -163,6 +164,7 @@ def _save_result(job: AnalysisJob, result: dict) -> None:
                     confidence=p["confidence"],
                     # AI 서버가 보정된 정답 가능성으로 판단한 값을 우선 사용
                     is_uncertain=p.get("is_uncertain", p["confidence"] < settings.UNCERTAIN_THRESHOLD),
+                    uncertain_reason=p.get("uncertain_reason") or "",
                     top3=p.get("top3", []),
                     window_count=p.get("window_count", 0),
                     frame_count=p.get("frame_count", 0),

@@ -6,7 +6,7 @@ auth_user 1 ─── N AnalysisJob 1 ─── N PersonPrediction
 from django.conf import settings
 from django.db import models
 
-from .actions import ACTION_CHOICES, ACTION_NAMES
+from .actions import ACTION_CHOICES, ACTION_NAMES, NOT_LISTED
 
 
 def upload_path(instance, filename):
@@ -51,6 +51,8 @@ class AnalysisJob(models.Model):
     result_status = models.CharField("AI 응답 상태", max_length=20, blank=True)
     result_message = models.CharField("AI 응답 메시지", max_length=200, blank=True)
     error_message = models.TextField("오류 메시지", blank=True)
+    # 어떤 모델이 낸 결과인지. 모델을 바꾼 뒤에도 전후를 나눠 비교할 수 있게 함
+    model_version = models.CharField("모델 버전", max_length=60, blank=True, db_index=True)
     video_duration_sec = models.FloatField("영상 길이(초)", null=True, blank=True)
     video_fps = models.FloatField(null=True, blank=True)
     processing_ms = models.PositiveIntegerField("AI 처리 시간(ms)", null=True, blank=True)
@@ -112,11 +114,26 @@ class PersonPrediction(models.Model):
     action_label = models.CharField(max_length=30)
     confidence = models.FloatField()
     is_uncertain = models.BooleanField(default=False)
+
+    class Reason(models.TextChoices):
+        """AI 서버가 알려 준 '판단 불확실'의 이유. 화면에서 해결 방법을 다르게 안내하려고 저장"""
+
+        LOW_CONFIDENCE = "low_confidence", "비슷한 동작이 여럿"
+        LOW_INPUT_QUALITY = "low_input_quality", "입력 품질"
+        UNKNOWN_ACTION = "unknown_action", "학습하지 않은 동작"
+
+    uncertain_reason = models.CharField("불확실한 이유", max_length=20, choices=Reason.choices, blank=True)
     top3 = models.JSONField(default=list, blank=True)
     window_count = models.PositiveIntegerField(default=0)
     frame_count = models.PositiveIntegerField(default=0)
     duration_sec = models.FloatField(default=0)
     mean_keypoint_conf = models.FloatField(null=True, blank=True)
+    # 사용자가 확인해 준 실제 동작. 실제 서비스의 정확도를 재고 다음 학습 데이터를 고르는 데 씀
+    feedback_action = models.CharField(
+        "확인한 실제 동작", max_length=4, blank=True,
+        choices=[*ACTION_CHOICES, (NOT_LISTED, "17개에 없는 동작")],
+    )
+    feedback_at = models.DateTimeField("확인 시각", null=True, blank=True)
     created_at = models.DateTimeField("예측 시각", auto_now_add=True)
 
     class Meta:

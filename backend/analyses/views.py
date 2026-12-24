@@ -8,12 +8,15 @@ DELETE /api/v1/analyses/{id}/         작업·사람별 결과·영상 파일 �
 GET    /api/v1/analyses/{id}/status/  상태만 가볍게 조회 (브라우저 폴링용)
 GET    /api/v1/analyses/{id}/video/   원본 영상 (작업 주인과 관리자만, 구간 재생 지원)
 GET    /api/v1/analyses/{id}/overlay/ 관절을 그린 영상 (위와 같음)
+PATCH  /api/v1/analyses/{id}/people/{track_id}/feedback/  실제 동작 확인 (맞음·틀림 기록)
 GET    /api/v1/analyses/cameras/      선택 가능한 카메라 이름 목록
 GET    /api/v1/analyses/cameras/{name}/preview/  카메라 현재 화면 + 관절 (JPEG, 실시간 미리보기용)
 """
 
 from django.conf import settings
 from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -34,6 +37,8 @@ from .serializers import (
     AnalysisJobCreateSerializer,
     AnalysisJobSerializer,
     AnalysisJobStatusSerializer,
+    FeedbackSerializer,
+    PersonPredictionSerializer,
 )
 
 
@@ -121,6 +126,23 @@ class AnalysisJobViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"])
     def overlay(self, request, pk=None):
         return protected_file(request, self.get_object().overlay_video)
+
+    @extend_schema(
+        summary="실제 동작 확인",
+        description="예측이 맞으면 같은 동작을, 틀리면 실제 동작을 보냅니다. "
+                    "17개에 없는 동작은 NONE, 확인 취소는 빈 값입니다.",
+        parameters=[OpenApiParameter("track_id", int, OpenApiParameter.PATH)],
+        request=FeedbackSerializer,
+        responses=PersonPredictionSerializer,
+    )
+    @action(detail=True, methods=["patch"], url_path=r"people/(?P<track_id>[0-9]+)/feedback")
+    def feedback(self, request, pk=None, track_id=None):
+        person = get_object_or_404(self.get_object().predictions, track_id=track_id)
+        serializer = FeedbackSerializer(person, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        chosen = serializer.validated_data["feedback_action"]
+        serializer.save(feedback_at=timezone.now() if chosen else None)
+        return Response(PersonPredictionSerializer(person).data)
 
     @action(detail=True, methods=["get"])
     def status(self, request, pk=None):

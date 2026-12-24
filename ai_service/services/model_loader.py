@@ -77,11 +77,22 @@ class ModelBundle:
 
     @property
     def classes(self) -> list[str]:
-        return [str(c) for c in self.window_model.classes_]
+        """답으로 낼 수 있는 동작. '그 밖의 동작'(other_class)은 답이 아니라 거르는 데만 쓰므로 뺌"""
+        return [str(c) for c in self.window_model.classes_ if str(c) != self.info.get("other_class")]
+
+    @property
+    def rejects_unknown(self) -> bool:
+        return self.info.get("other_class") is not None
+
+    @property
+    def version(self) -> str:
+        """DB에 결과와 함께 남기는 이름. 모델을 다시 학습하면 model_info.json의 version을 바꿀 것"""
+        return str(self.info.get("version") or self.info.get("condition") or "unknown")
 
     def summary(self) -> dict:
         return {
             "model_type": "RandomForest hybrid (window + clip)",
+            "version": self.version,
             "condition": self.info.get("condition"),
             "classes": [
                 {"action_id": c, **self.actions.get(c, {})} for c in self.classes
@@ -93,6 +104,7 @@ class ModelBundle:
             "train_fps": float(self.info["fps"]),
             "pose_model": self.pose_model_path.name,
             "calibrated": self.calibration is not None,
+            "rejects_unknown": self.rejects_unknown,
         }
 
 
@@ -133,7 +145,9 @@ def load_bundle(model_dir: Path = MODEL_DIR) -> ModelBundle:
         )
     if list(window_model.classes_) != list(clip_model.classes_):
         raise RuntimeError("두 모델의 classes_ 순서가 다릅니다.")
-    if [str(c) for c in window_model.classes_] != list(info["classes"]):
+    # '그 밖의 동작'까지 배운 모델은 그 칸이 맨 끝에 있어야 함 (action_inference.predict_track)
+    learned = [*info["classes"], *([info["other_class"]] if info.get("other_class") else [])]
+    if [str(c) for c in window_model.classes_] != learned:
         raise RuntimeError("model_info.json의 classes와 모델 classes_가 다릅니다.")
     missing = set(info["classes"]) - set(actions)
     if missing:

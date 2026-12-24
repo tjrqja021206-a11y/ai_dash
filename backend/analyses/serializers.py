@@ -23,10 +23,19 @@ class PersonPredictionSerializer(serializers.ModelSerializer):
         model = PersonPrediction
         fields = [
             "track_id", "action_id", "action_label", "action_name", "confidence",
-            "is_uncertain", "top3", "window_count", "frame_count", "duration_sec",
-            "mean_keypoint_conf", "created_at",
+            "is_uncertain", "uncertain_reason", "top3", "window_count", "frame_count", "duration_sec",
+            "mean_keypoint_conf", "feedback_action", "created_at",
         ]
         read_only_fields = fields
+
+
+class FeedbackSerializer(serializers.ModelSerializer):
+    """사용자가 확인한 실제 동작. 빈 값을 보내면 확인을 취소합니다."""
+
+    class Meta:
+        model = PersonPrediction
+        fields = ["feedback_action"]
+        extra_kwargs = {"feedback_action": {"required": True}}
 
 
 class AnalysisJobCreateSerializer(serializers.ModelSerializer):
@@ -106,6 +115,7 @@ class AnalysisJobSerializer(serializers.ModelSerializer):
             "status", "status_display", "stage", "is_finished", "celery_task_id", "attempt",
             "result_status", "result_message", "error_message",
             "video_url", "overlay_url", "video_duration_sec", "video_fps", "processing_ms", "total_seconds",
+            "model_version",
             "created_at", "started_at", "completed_at", "predictions",
         ]
         read_only_fields = [f for f in fields if f not in ("title", "memo")]
